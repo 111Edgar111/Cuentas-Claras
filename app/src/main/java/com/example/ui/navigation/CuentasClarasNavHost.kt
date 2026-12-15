@@ -6,7 +6,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,7 +19,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.local.DebtDirection
+import com.example.data.update.AppUpdateInfo
+import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.components.AppNotificationOverlay
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DebtDetailScreen
 import com.example.ui.screens.DebtFormScreen
@@ -48,6 +53,11 @@ fun CuentasClarasNavHost(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val cloudSync by viewModel.cloudSyncSummary.collectAsStateWithLifecycle()
     val sessionStatus by viewModel.authSessionStatus.collectAsStateWithLifecycle()
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        availableUpdate = GitHubUpdateChecker.checkForUpdate()
+    }
 
     LaunchedEffect(sessionStatus) {
         if (sessionStatus is SessionStatus.Authenticated) {
@@ -200,5 +210,12 @@ fun CuentasClarasNavHost(
             onRetrySync = { viewModel.syncNow {} },
             modifier = Modifier.align(Alignment.TopCenter),
         )
+
+        availableUpdate?.let { update ->
+            UpdateAvailableDialog(
+                update = update,
+                onDismiss = { availableUpdate = null },
+            )
+        }
     }
 }
