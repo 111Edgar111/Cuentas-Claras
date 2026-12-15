@@ -1,0 +1,830 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.local.DebtCategory
+import com.example.data.local.DebtDirection
+import com.example.data.local.DebtWithPayments
+import com.example.data.local.PaymentEntity
+import com.example.ui.components.categoryIcon
+import com.example.ui.components.paymentMethodIcon
+import com.example.ui.theme.debtColors
+import com.example.util.DebtScheduleCalculator
+import com.example.util.Formatters
+import com.example.util.PaymentUrgency
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DebtDetailScreen(
+    debtWithPayments: DebtWithPayments?,
+    onBack: () -> Unit,
+    onEditDebt: (Long) -> Unit,
+    onDeleteDebt: (Long) -> Unit,
+    onSavePayment: (PaymentEntity) -> Unit,
+    onDeletePayment: (Long) -> Unit,
+) {
+    val semantic = MaterialTheme.debtColors
+
+    var showPaymentSheet by remember { mutableStateOf(false) }
+    var editingPayment by remember { mutableStateOf<PaymentEntity?>(null) }
+    var preselectedInstallment by remember { mutableStateOf<Int?>(null) }
+    var showDeleteDebtDialog by remember { mutableStateOf(false) }
+    var paymentToDelete by remember { mutableStateOf<PaymentEntity?>(null) }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("detail_back_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Regresar",
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = debtWithPayments?.debt?.creditorName ?: "Detalle de deuda",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
+                    if (debtWithPayments != null) {
+                        IconButton(
+                            onClick = { onEditDebt(debtWithPayments.debt.id) },
+                            modifier = Modifier.testTag("edit_debt_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Editar deuda",
+                            )
+                        }
+                        IconButton(
+                            onClick = { showDeleteDebtDialog = true },
+                            modifier = Modifier.testTag("delete_debt_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = "Eliminar deuda",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        if (debtWithPayments == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Deuda no encontrada",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@Scaffold
+        }
+
+        val debt = debtWithPayments.debt
+        val isReceivable = debt.direction == DebtDirection.ME_DEBEN
+        val schedule = remember(debtWithPayments) { DebtScheduleCalculator.calculate(debtWithPayments) }
+
+        val accentColor = when {
+            debtWithPayments.isSettled || isReceivable -> semantic.settled
+            debt.category == DebtCategory.PERSONA -> semantic.person
+            else -> semantic.institution
+        }
+        val accentContainer = when {
+            debtWithPayments.isSettled || isReceivable -> semantic.settledContainer
+            debt.category == DebtCategory.PERSONA -> semantic.personContainer
+            else -> semantic.institutionContainer
+        }
+        val onAccentContainer = when {
+            debtWithPayments.isSettled || isReceivable -> semantic.onSettledContainer
+            debt.category == DebtCategory.PERSONA -> semantic.onPersonContainer
+            else -> semantic.onInstitutionContainer
+        }
+
+        val animatedProgress by animateFloatAsState(
+            targetValue = debtWithPayments.progress,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "detail_progress",
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // 1. Balance Overview Card
+                item(key = "balance_header") {
+                    Card(
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = accentContainer),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon(debt.category, debt.institutionType),
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = when {
+                                            isReceivable && debt.category == DebtCategory.PERSONA -> "Me deben · Persona"
+                                            isReceivable -> "Me deben · Institución"
+                                            debt.category == DebtCategory.PERSONA -> "Persona · Préstamo directo"
+                                            else -> debt.institutionType?.displayName ?: "Institución"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = onAccentContainer,
+                                    )
+                                }
+
+                                val badgeColor = when (schedule.urgency) {
+                                    PaymentUrgency.OVERDUE -> semantic.overdueContainer
+                                    PaymentUrgency.SETTLED -> semantic.settled.copy(alpha = 0.18f)
+                                    PaymentUrgency.DUE_TODAY, PaymentUrgency.UPCOMING_7_DAYS ->
+                                        semantic.upcomingContainer
+                                    else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+                                }
+                                val badgeTextColor = when (schedule.urgency) {
+                                    PaymentUrgency.OVERDUE -> semantic.onOverdueContainer
+                                    PaymentUrgency.SETTLED -> semantic.onSettledContainer
+                                    PaymentUrgency.DUE_TODAY, PaymentUrgency.UPCOMING_7_DAYS ->
+                                        semantic.onUpcomingContainer
+                                    else -> onAccentContainer
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = badgeColor,
+                                ) {
+                                    Text(
+                                        text = schedule.statusLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = badgeTextColor,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+
+                            if (debt.title.isNotBlank()) {
+                                Text(
+                                    text = debt.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = onAccentContainer,
+                                )
+                            }
+
+                            Column {
+                                Text(
+                                    text = if (debtWithPayments.isSettled) "¡Deuda liquidada!" else "Saldo restante",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = onAccentContainer.copy(alpha = 0.8f),
+                                )
+                                Text(
+                                    text = "${Formatters.formatMxn(debtWithPayments.remainingBalance)} MXN",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = onAccentContainer,
+                                )
+                            }
+
+                            // Progress bar
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(animatedProgress)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(accentColor)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = (if (isReceivable) "Cobrado: " else "Abonado: ") + Formatters.formatMxn(debtWithPayments.totalPaid),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = onAccentContainer,
+                                    )
+                                    Text(
+                                        text = "${(debtWithPayments.progress * 100).toInt()}% de ${Formatters.formatMxnCompact(debt.totalAmount)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = onAccentContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Prominent Registrar Abono Button
+                item(key = "register_payment_cta") {
+                    if (debtWithPayments.isSettled) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = semantic.settledContainer,
+                            border = BorderStroke(1.dp, semantic.settled.copy(alpha = 0.3f)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = semantic.settled,
+                                )
+                                Spacer(modifier = Modifier.size(10.dp))
+                                Text(
+                                    text = if (isReceivable) "Esta cuenta está cobrada al 100%" else "Esta deuda está liquidada al 100%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = semantic.onSettledContainer,
+                                )
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                editingPayment = null
+                                preselectedInstallment = null
+                                showPaymentSheet = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("register_payment_button"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accentColor,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                            )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(
+                                text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+                }
+
+                // 3. Installments Tracker (MSI / Parcialidades)
+                if (debtWithPayments.hasInstallments) {
+                    val totalInstallments = debt.totalInstallments ?: 0
+                    val paidSet = debtWithPayments.paidInstallmentNumbers
+                    val paymentsByInstallment = debtWithPayments.payments
+                        .filter { it.installmentNumber != null }
+                        .associateBy { it.installmentNumber!! }
+
+                    item(key = "installments_card") {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, semantic.cardBorder),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Control de mensualidades",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = if (debtWithPayments.remainingInstallmentsCount == 0) {
+                                                "Todas las mensualidades cubiertas"
+                                            } else if (debtWithPayments.remainingInstallmentsCount == 1) {
+                                                "Falta 1 mensualidad · ~${Formatters.formatMxn(debtWithPayments.suggestedInstallmentAmount)}"
+                                            } else {
+                                                "Faltan ${debtWithPayments.remainingInstallmentsCount} mensualidades · ~${Formatters.formatMxn(debtWithPayments.suggestedInstallmentAmount)}/mes"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = accentContainer,
+                                    ) {
+                                        Text(
+                                            text = "Pago ${debtWithPayments.paidInstallmentsCount} de $totalInstallments",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = onAccentContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "Toca una mensualidad para marcarla pagada o editar su abono:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    (1..totalInstallments).forEach { month ->
+                                        val isPaid = month in paidSet || debtWithPayments.isSettled
+                                        val existing = paymentsByInstallment[month]
+
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isPaid) semantic.settledContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isPaid) semantic.settled.copy(alpha = 0.4f) else semantic.cardBorder,
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    if (existing != null) {
+                                                        editingPayment = existing
+                                                        preselectedInstallment = null
+                                                        showPaymentSheet = true
+                                                    } else if (!debtWithPayments.isSettled) {
+                                                        editingPayment = null
+                                                        preselectedInstallment = month
+                                                        showPaymentSheet = true
+                                                    }
+                                                }
+                                                .testTag("installment_chip_$month"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPaid) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                    contentDescription = null,
+                                                    tint = if (isPaid) semantic.settled else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Text(
+                                                    text = "Mes $month",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isPaid) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (isPaid) semantic.onSettledContainer else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Debt Metadata Details Card
+                item(key = "details_card") {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, semantic.cardBorder),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "Información de la deuda",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+
+                            DetailInfoRow(
+                                label = if (debt.category == DebtCategory.PERSONA) "Fecha del préstamo" else "Fecha de inicio",
+                                value = Formatters.formatDateMedium(debt.startDateMillis),
+                            )
+
+                            debt.dueDateMillis?.let { due ->
+                                DetailInfoRow(
+                                    label = "Fecha límite acordada",
+                                    value = Formatters.formatDateMedium(due),
+                                )
+                            }
+
+                            if (debt.category == DebtCategory.INSTITUCION) {
+                                debt.interestRate?.let { rate ->
+                                    DetailInfoRow(
+                                        label = "Tasa de interés anual",
+                                        value = if (rate == 0.0) "0% (Sin intereses)" else "$rate%",
+                                    )
+                                }
+                                debt.cutOffDay?.let { day ->
+                                    DetailInfoRow(
+                                        label = "Día de corte mensual",
+                                        value = "Día $day de cada mes",
+                                    )
+                                }
+                                debt.paymentDueDay?.let { day ->
+                                    DetailInfoRow(
+                                        label = "Día límite de pago",
+                                        value = "Día $day de cada mes",
+                                    )
+                                }
+                            }
+
+                            if (debt.notes.isNotBlank()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Notas",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = debt.notes,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Payment History Section
+                item(key = "history_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Historial de movimientos",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "${debtWithPayments.payments.size} abonos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (debtWithPayments.sortedPayments.isEmpty()) {
+                    item(key = "history_empty") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        ) {
+                            Text(
+                                text = "Aún no has registrado abonos para esta deuda. Toca \"Registrar Abono\" cuando realices tu primer pago.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = debtWithPayments.sortedPayments,
+                        key = { "payment_${it.id}" },
+                    ) { payment ->
+                        PaymentHistoryRow(
+                            payment = payment,
+                            onEdit = {
+                                editingPayment = payment
+                                preselectedInstallment = null
+                                showPaymentSheet = true
+                            },
+                            onDelete = { paymentToDelete = payment },
+                        )
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
+        }
+    }
+
+    if (showPaymentSheet && debtWithPayments != null) {
+        PaymentBottomSheet(
+            debtWithPayments = debtWithPayments,
+            editingPayment = editingPayment,
+            preselectedInstallment = preselectedInstallment,
+            onDismiss = {
+                showPaymentSheet = false
+                editingPayment = null
+                preselectedInstallment = null
+            },
+            onSave = { payment ->
+                onSavePayment(payment)
+                showPaymentSheet = false
+                editingPayment = null
+                preselectedInstallment = null
+            },
+        )
+    }
+
+    if (showDeleteDebtDialog && debtWithPayments != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDebtDialog = false },
+            title = { Text("¿Eliminar deuda?") },
+            text = {
+                Text("Se eliminará \"${debtWithPayments.debt.creditorName}\" y todo su historial de abonos de forma permanente.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDebtDialog = false
+                        onDeleteDebt(debtWithPayments.debt.id)
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDebtDialog = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    paymentToDelete?.let { payment ->
+        AlertDialog(
+            onDismissRequest = { paymentToDelete = null },
+            title = { Text("¿Eliminar abono?") },
+            text = {
+                Text("Se eliminará el abono de ${Formatters.formatMxn(payment.amount)} y el saldo restante se recalculará automáticamente.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeletePayment(payment.id)
+                        paymentToDelete = null
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { paymentToDelete = null }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DetailInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun PaymentHistoryRow(
+    payment: PaymentEntity,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val semantic = MaterialTheme.debtColors
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
+        modifier = Modifier.testTag("payment_row_${payment.id}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(semantic.settledContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = paymentMethodIcon(payment.paymentMethod),
+                    contentDescription = payment.paymentMethod.displayName,
+                    tint = semantic.settled,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "+${Formatters.formatMxn(payment.amount)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = semantic.settled,
+                    )
+                    payment.installmentNumber?.let { num ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                text = "Mes $num",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "${Formatters.formatDateShort(payment.paymentDateMillis)} · ${payment.paymentMethod.displayName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (payment.note.isNotBlank()) {
+                    Text(
+                        text = payment.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("edit_payment_${payment.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Editar abono",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_payment_${payment.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Eliminar abono",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        }
+    }
+}

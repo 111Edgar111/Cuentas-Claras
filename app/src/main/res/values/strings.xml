@@ -1,0 +1,89 @@
+<resources>
+    <string name="app_name">Cuentas Claras</string>
+    <string name="offline_badge">100% Offline</string>
+
+    <!-- Navegación y acciones generales -->
+    <string name="action_back">Regresar</string>
+    <string name="action_settings">Ajustes</string>
+    <string name="action_new_debt">Nueva deuda</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_confirm">Confirmar</string>
+    <string name="action_close">Cerrar</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_total_pending">Saldo total pendiente</string>
+    <string name="dashboard_personas">Personas</string>
+    <string name="dashboard_instituciones">Instituciones</string>
+    <string name="dashboard_upcoming_title">Próximos pagos</string>
+    <string name="dashboard_upcoming_subtitle">Vencen en los próximos 15 días</string>
+    <string name="dashboard_overdue_title">Pagos vencidos</string>
+    <string name="dashboard_all_debts_title">Mis deudas</string>
+    <string name="filter_all">Todas</string>
+    <string name="filter_personas">Personas</string>
+    <string name="filter_instituciones">Instituciones</string>
+    <string name="filter_settled">Liquidadas</string>
+    <string name="empty_state_title">¡Todo en orden!</string>
+    <string name="empty_state_subtitle">No hay deudas registradas en esta categoría. Toca el botón + para agregar una nueva.</string>
+
+    <!-- Detalle de deuda -->
+    <string name="detail_title">Detalle de deuda</string>
+    <string name="detail_register_payment">Registrar abono</string>
+    <string name="detail_debt_settled">Deuda liquidada</string>
+    <string name="detail_remaining">Saldo restante</string>
+    <string name="detail_original_total">Monto total</string>
+    <string name="detail_total_paid">Total abonado</string>
+    <string name="detail_installments_title">Control de mensualidades</string>
+    <string name="detail_history_title">Historial de movimientos</string>
+    <string name="detail_history_empty">Aún no has registrado abonos para esta deuda.</string>
+    <string name="detail_delete_title">¿Eliminar deuda?</string>
+    <string name="detail_delete_message">Se eliminará esta deuda y todo su historial de abonos de forma permanente.</string>
+    <string name="detail_delete_payment_title">¿Eliminar abono?</string>
+    <string name="detail_delete_payment_message">El saldo restante de la deuda se recalculará automáticamente.</string>
+
+    <!-- Formulario de deuda -->
+    <string name="form_add_title">Nueva deuda</string>
+    <string name="form_edit_title">Editar deuda</string>
+    <string name="form_category_person">Persona</string>
+    <string name="form_category_institution">Institución</string>
+    <string name="form_person_name">Nombre de la persona</string>
+    <string name="form_institution_name">Nombre de la institución</string>
+    <string name="form_concept_person">Motivo o concepto</string>
+    <string name="form_concept_institution">Descripción o compra</string>
+    <string name="form_total_amount">Monto total (MXN)</string>
+    <string name="form_loan_date">Fecha del préstamo</string>
+    <string name="form_start_date">Fecha de inicio</string>
+    <string name="form_due_date_optional">Fecha límite acordada (opcional)</string>
+    <string name="form_notes_optional">Notas adicionales (opcional)</string>
+    <string name="form_institution_type">Tipo de deuda</string>
+    <string name="form_interest_rate_optional">Tasa de interés anual % (opcional)</string>
+    <string name="form_installments_optional">Parcialidades / Meses (MSI)</string>
+    <string name="form_cutoff_day">Día de corte (1-31)</string>
+    <string name="form_payment_due_day">Día límite de pago (1-31)</string>
+
+    <!-- Abonos -->
+    <string name="payment_sheet_add_title">Registrar abono</string>
+    <string name="payment_sheet_edit_title">Editar abono</string>
+    <string name="payment_amount_label">Monto abonado (MXN)</string>
+    <string name="payment_date_label">Fecha del pago</string>
+    <string name="payment_method_label">Método de pago</string>
+    <string name="payment_note_label">Nota opcional</string>
+    <string name="payment_installment_label">Mensualidad asociada</string>
+
+    <!-- Ajustes -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_backup_section">Respaldo y restauración</string>
+    <string name="settings_export_title">Exportar respaldo JSON</string>
+    <string name="settings_export_subtitle">Guarda una copia completa de tus deudas y abonos en tu dispositivo.</string>
+    <string name="settings_import_title">Importar respaldo JSON</string>
+    <string name="settings_import_subtitle">Restaura un archivo de respaldo previo o transfiere datos desde otro equipo.</string>
+    <string name="settings_appearance_section">Apariencia</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_data_section">Almacenamiento local</string>
+    <string name="settings_load_samples">Cargar registros de ejemplo</string>
+    <string name="settings_clear_all">Borrar todos los datos</string>
+</resources>
