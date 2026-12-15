@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +66,11 @@ import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.local.DebtWithPayments
 import com.example.data.local.PaymentEntity
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.categoryIcon
+import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.components.paymentMethodIcon
 import com.example.ui.theme.debtColors
 import com.example.util.DebtScheduleCalculator
@@ -90,23 +95,41 @@ fun DebtDetailScreen(
     var showDeleteDebtDialog by remember { mutableStateOf(false) }
     var paymentToDelete by remember { mutableStateOf<PaymentEntity?>(null) }
 
+    val backdrop = LocalLiquidBackdrop.current
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("detail_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar",
-                        )
+                    if (backdrop != null) {
+                        LiquidButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 8.dp)
+                                .testTag("detail_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("detail_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                            )
+                        }
                     }
                 },
                 title = {
@@ -198,12 +221,13 @@ fun DebtDetailScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // 1. Balance Overview Card
+                // 1. Balance Overview Card (Liquid Glass)
                 item(key = "balance_header") {
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = accentContainer),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(26.dp),
+                        tintColor = accentColor,
+                        elevation = 8.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -357,31 +381,59 @@ fun DebtDetailScreen(
                             }
                         }
                     } else {
-                        Button(
-                            onClick = {
-                                editingPayment = null
-                                preselectedInstallment = null
-                                showPaymentSheet = true
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("register_payment_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accentColor,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(
-                                text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
+                        if (backdrop != null) {
+                            LiquidButton(
+                                onClick = {
+                                    editingPayment = null
+                                    preselectedInstallment = null
+                                    showPaymentSheet = true
+                                },
+                                backdrop = backdrop,
+                                tint = accentColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .testTag("register_payment_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                )
+                                Text(
+                                    text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    editingPayment = null
+                                    preselectedInstallment = null
+                                    showPaymentSheet = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .testTag("register_payment_button"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(
+                                    text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
                         }
                     }
                 }

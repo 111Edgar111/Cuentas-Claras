@@ -1,5 +1,15 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -12,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -22,6 +33,7 @@ import com.example.data.local.DebtDirection
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.components.AppNotificationOverlay
+import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DebtDetailScreen
@@ -53,6 +65,7 @@ fun CuentasClarasNavHost(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val cloudSync by viewModel.cloudSyncSummary.collectAsStateWithLifecycle()
     val sessionStatus by viewModel.authSessionStatus.collectAsStateWithLifecycle()
+    val devBypass by viewModel.devBypassAuth.collectAsStateWithLifecycle()
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     LaunchedEffect(Unit) {
@@ -65,21 +78,70 @@ fun CuentasClarasNavHost(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        when (sessionStatus) {
-            is SessionStatus.Initializing -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-            is SessionStatus.Authenticated -> {
-                NavHost(
-                    navController = navController,
-                    startDestination = Routes.ROUTE_DASHBOARD,
-                ) {
+    val authUiPhase = when {
+        !devBypass && sessionStatus is SessionStatus.Initializing -> 0
+        devBypass || sessionStatus is SessionStatus.Authenticated -> 2
+        else -> 1
+    }
+
+    val isReceivableRoot = authUiPhase == 2 && dashboardState.selectedDirection == DebtDirection.ME_DEBEN
+    val slideSpec = tween<IntOffset>(durationMillis = 300, easing = FastOutSlowInEasing)
+    val fadeSpec = tween<Float>(durationMillis = 240, easing = FastOutSlowInEasing)
+
+    // Single continuous LiquidGlassBackdrop shared across ALL screens (zero seam/jitter during transitions!)
+    LiquidGlassBackdrop(isReceivable = isReceivableRoot) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = authUiPhase,
+                transitionSpec = {
+                    if (targetState == 2) {
+                        (slideInVertically(initialOffsetY = { it / 10 }, animationSpec = slideSpec) + fadeIn(tween(300)))
+                            .togetherWith(fadeOut(tween(200)))
+                    } else {
+                        fadeIn(tween(260))
+                            .togetherWith(slideOutVertically(targetOffsetY = { it / 12 }, animationSpec = slideSpec) + fadeOut(tween(200)))
+                    }
+                },
+                label = "auth_root_transition",
+            ) { phase ->
+                when (phase) {
+                    0 -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    2 -> {
+                        NavHost(
+                            navController = navController,
+                            startDestination = Routes.ROUTE_DASHBOARD,
+                            enterTransition = {
+                                slideInHorizontally(
+                                    initialOffsetX = { fullWidth -> (fullWidth * 0.25f).toInt() },
+                                    animationSpec = slideSpec,
+                                ) + fadeIn(fadeSpec)
+                            },
+                            exitTransition = {
+                                slideOutHorizontally(
+                                    targetOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
+                                    animationSpec = slideSpec,
+                                ) + fadeOut(fadeSpec)
+                            },
+                            popEnterTransition = {
+                                slideInHorizontally(
+                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
+                                    animationSpec = slideSpec,
+                                ) + fadeIn(fadeSpec)
+                            },
+                            popExitTransition = {
+                                slideOutHorizontally(
+                                    targetOffsetX = { fullWidth -> (fullWidth * 0.25f).toInt() },
+                                    animationSpec = slideSpec,
+                                ) + fadeOut(fadeSpec)
+                            },
+                        ) {
         composable(Routes.ROUTE_DASHBOARD) {
             DashboardScreen(
                 uiState = dashboardState,
@@ -134,6 +196,18 @@ fun CuentasClarasNavHost(
                     defaultValue = DebtDirection.YO_DEBO.name
                 }
             ),
+            enterTransition = {
+                slideInVertically(
+                    initialOffsetY = { fullHeight -> (fullHeight * 0.18f).toInt() },
+                    animationSpec = slideSpec,
+                ) + fadeIn(fadeSpec)
+            },
+            popExitTransition = {
+                slideOutVertically(
+                    targetOffsetY = { fullHeight -> (fullHeight * 0.18f).toInt() },
+                    animationSpec = slideSpec,
+                ) + fadeOut(fadeSpec)
+            },
         ) { backStackEntry ->
             val dirArg = backStackEntry.arguments?.getString("direction")
             val initialDir = runCatching { DebtDirection.valueOf(dirArg.orEmpty()) }
@@ -153,6 +227,18 @@ fun CuentasClarasNavHost(
         composable(
             route = Routes.ROUTE_DEBT_EDIT,
             arguments = listOf(navArgument("debtId") { type = NavType.LongType }),
+            enterTransition = {
+                slideInVertically(
+                    initialOffsetY = { fullHeight -> (fullHeight * 0.18f).toInt() },
+                    animationSpec = slideSpec,
+                ) + fadeIn(fadeSpec)
+            },
+            popExitTransition = {
+                slideOutVertically(
+                    targetOffsetY = { fullHeight -> (fullHeight * 0.18f).toInt() },
+                    animationSpec = slideSpec,
+                ) + fadeOut(fadeSpec)
+            },
         ) { backStackEntry ->
             val debtId = backStackEntry.arguments?.getLong("debtId") ?: return@composable
             val debtFlow = remember(debtId) { viewModel.observeDebt(debtId) }
@@ -201,8 +287,10 @@ fun CuentasClarasNavHost(
                 WelcomeAuthScreen(
                     onSignInWithGoogleToken = { idToken, rawNonce, onDone ->
                         viewModel.signInWithGoogle(idToken, rawNonce, onDone)
-                    }
+                    },
+                    onEnterDevMode = { viewModel.enterDevMode() },
                 )
+            }
             }
         }
 
@@ -217,5 +305,6 @@ fun CuentasClarasNavHost(
                 onDismiss = { availableUpdate = null },
             )
         }
+    }
     }
 }

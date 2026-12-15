@@ -11,14 +11,14 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk = 37
 
   defaultConfig {
     applicationId = "com.aistudio.cuentasclaras.mxqrvz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -128,6 +128,8 @@ dependencies {
   implementation(libs.supabase.realtime)
   implementation(libs.ktor.client.okhttp)
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.kyant.backdrop)
+  implementation("io.github.kyant0:shapes:1.2.1")
   // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

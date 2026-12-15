@@ -43,6 +43,7 @@ googleid = "1.1.1"
 supabaseBom = "3.1.4"
 ktor = "3.1.2"
 kotlinxSerializationJson = "1.8.1"
+kyantBackdrop = "2.0.1"
 
 
 [libraries]
@@ -103,6 +104,7 @@ supabase-postgrest = { group = "io.github.jan-tennert.supabase", name = "postgre
 supabase-realtime = { group = "io.github.jan-tennert.supabase", name = "realtime-kt" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyantBackdrop" }
 
 
 [plugins]

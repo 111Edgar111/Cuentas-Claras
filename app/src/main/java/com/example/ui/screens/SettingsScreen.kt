@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SyncProblem
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -81,12 +82,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.backup.ParsedBackup
 import com.example.data.local.AppThemeMode
 import com.example.data.remote.AuthResult
 import com.example.data.sync.CloudSyncStatus
 import com.example.data.sync.CloudSyncSummary
 import com.example.data.sync.SyncReport
+import com.example.data.update.AppUpdateInfo
+import com.example.data.update.GitHubUpdateChecker
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalLiquidBackdrop
+import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.theme.debtColors
 import com.example.util.Formatters
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +132,8 @@ fun SettingsScreen(
     var pendingImport by remember { mutableStateOf<ParsedBackup?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var foundUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     // SAF JSON Export Launcher (Zero storage permissions required)
     val exportLauncher = rememberLauncherForActivityResult(
@@ -171,24 +182,42 @@ fun SettingsScreen(
         }
     }
 
+    val backdrop = LocalLiquidBackdrop.current
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("settings_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar",
-                        )
+                    if (backdrop != null) {
+                        LiquidButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 8.dp)
+                                .testTag("settings_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("settings_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                            )
+                        }
                     }
                 },
                 title = {
@@ -218,10 +247,10 @@ fun SettingsScreen(
                 // Section 0: Google Account (clean, no database/sync jargon)
                 if (!userEmail.isNullOrBlank()) {
                     SettingsSectionHeader(title = "Cuenta")
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, semantic.cardBorder),
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier
@@ -277,10 +306,10 @@ fun SettingsScreen(
 
                 // Section 1: Appearance
                 SettingsSectionHeader(title = "Apariencia")
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, semantic.cardBorder),
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier = Modifier
@@ -323,10 +352,10 @@ fun SettingsScreen(
 
                 // Section 2: JSON Backup & Restore
                 SettingsSectionHeader(title = "Respaldo manual (JSON)")
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, semantic.cardBorder),
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
                         SettingsActionRow(
@@ -359,9 +388,102 @@ fun SettingsScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                // Section 3: In-App Update Checker
+                SettingsSectionHeader(title = "Actualizaciones")
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isCheckingUpdate) {
+                                isCheckingUpdate = true
+                                scope.launch {
+                                    val update = GitHubUpdateChecker.checkForUpdate()
+                                    isCheckingUpdate = false
+                                    if (update != null) {
+                                        foundUpdate = update
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            "Ya tienes la última versión (v${BuildConfig.VERSION_NAME})."
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(16.dp)
+                            .testTag("check_updates_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isCheckingUpdate) "Buscando actualizaciones..." else "Buscar actualizaciones",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Versión instalada: v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Authorship Footer
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Cuentas Claras · v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Desarrollado por Edgar Rubio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    )
+                }
             }
         }
+    }
+
+    foundUpdate?.let { update ->
+        UpdateAvailableDialog(
+            update = update,
+            onDismiss = { foundUpdate = null },
+        )
     }
 
     if (showAuthDialog) {

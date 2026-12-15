@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -58,7 +59,11 @@ import com.example.data.local.DebtDirection
 import com.example.data.local.DebtEntity
 import com.example.data.local.InstitutionDebtType
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.MxDatePickerDialog
+import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.theme.debtColors
 import java.util.Locale
 
@@ -139,23 +144,41 @@ fun DebtFormScreen(
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showDueDatePicker by remember { mutableStateOf(false) }
 
+    val backdrop = LocalLiquidBackdrop.current
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("form_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar",
-                        )
+                    if (backdrop != null) {
+                        LiquidButton(
+                            onClick = onBack,
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 8.dp)
+                                .testTag("form_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("form_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Regresar",
+                            )
+                        }
                     }
                 },
                 title = {

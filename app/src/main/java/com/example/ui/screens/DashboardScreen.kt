@@ -1,8 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +33,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -31,6 +47,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -41,8 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +80,17 @@ import com.example.util.Formatters
 import com.example.ui.components.DebtItemCard
 import com.example.ui.components.EmptyDebtsState
 import com.example.ui.components.HeroSummaryCard
+import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.OverdueAlertBanner
 import com.example.ui.components.UpcomingPaymentCard
+import com.example.ui.components.liquid.LiquidBottomTab
+import com.example.ui.components.liquid.LiquidBottomTabs
+import com.example.ui.components.liquid.LiquidButton
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.theme.debtColors
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.DebtFilter
@@ -81,13 +109,21 @@ fun DashboardScreen(
     val semantic = MaterialTheme.debtColors
     val isReceivable = uiState.selectedDirection == DebtDirection.ME_DEBEN
 
+    val backdrop = LocalLiquidBackdrop.current
+    val scrollContentBackdrop = rememberLayerBackdrop()
+    val fabBackdrop = if (backdrop != null) {
+        rememberCombinedBackdrop(backdrop, scrollContentBackdrop)
+    } else null
+    val isLightTheme = MaterialTheme.colorScheme.background.red > 0.5f
+    val glassSurfaceColor = if (isLightTheme) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f)
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                 ),
                 title = {
                     Text(
@@ -98,39 +134,69 @@ fun DashboardScreen(
                     )
                 },
                 actions = {
-                    IconButton(
-                        onClick = onSettingsClick,
-                        modifier = Modifier.testTag("settings_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = stringResource(R.string.action_settings),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
+                    if (backdrop != null) {
+                        LiquidButton(
+                            onClick = onSettingsClick,
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .testTag("settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.action_settings),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onSettingsClick,
+                            modifier = Modifier.testTag("settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.action_settings),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
                     }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onAddDebtClick(uiState.selectedDirection) },
-                containerColor = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.testTag("fab_new_debt"),
-                icon = {
+            val fabAccent = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
+            if (fabBackdrop != null) {
+                LiquidButton(
+                    onClick = { onAddDebtClick(uiState.selectedDirection) },
+                    backdrop = fabBackdrop,
+                    tint = fabAccent,
+                    modifier = Modifier
+                        .height(54.dp)
+                        .testTag("fab_new_debt"),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
+                        tint = Color.White,
                     )
-                },
-                text = {
                     Text(
-                        text = if (isReceivable) "Me deben" else stringResource(R.string.action_new_debt),
+                        text = if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt),
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
                     )
-                },
-            )
+                }
+            } else {
+                ExtendedFloatingActionButton(
+                    onClick = { onAddDebtClick(uiState.selectedDirection) },
+                    containerColor = fabAccent,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("fab_new_debt"),
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text(if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt)) },
+                )
+            }
         },
     ) { innerPadding ->
         if (uiState.isLoading) {
@@ -148,7 +214,8 @@ fun DashboardScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .layerBackdrop(scrollContentBackdrop),
             contentAlignment = Alignment.TopCenter,
         ) {
             LazyColumn(
@@ -163,57 +230,68 @@ fun DashboardScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // 0. Direction Switcher (Yo debo vs Me deben) + Net Balance
+                // 0. Exact Kyant0 LiquidBottomTabs Direction Switcher (Yo debo vs Me deben) + Net Balance
                 item(key = "direction_switcher") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("direction_segmented_row"),
-                        ) {
-                            DebtDirection.entries.forEachIndexed { index, dir ->
-                                val count = if (dir == DebtDirection.YO_DEBO) {
-                                    uiState.toPayActiveCount
-                                } else {
-                                    uiState.toCollectActiveCount
-                                }
-                                SegmentedButton(
-                                    selected = uiState.selectedDirection == dir,
-                                    onClick = { onSelectDirection(dir) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = DebtDirection.entries.size,
-                                    ),
-                                    modifier = Modifier.testTag("direction_tab_${dir.name.lowercase()}"),
-                                    label = {
-                                        Text(
-                                            text = if (count > 0) "${dir.displayName} ($count)" else dir.displayName,
-                                            fontWeight = FontWeight.SemiBold,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (backdrop != null) {
+                            LiquidBottomTabs(
+                                selectedTabIndex = { DebtDirection.entries.indexOf(uiState.selectedDirection) },
+                                onTabSelected = { index ->
+                                    DebtDirection.entries.getOrNull(index)?.let(onSelectDirection)
+                                },
+                                backdrop = backdrop,
+                                tabsCount = DebtDirection.entries.size,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("direction_segmented_row"),
+                            ) {
+                                DebtDirection.entries.forEach { dir ->
+                                    LiquidBottomTab(
+                                        onClick = { onSelectDirection(dir) },
+                                        modifier = Modifier.testTag("direction_tab_${dir.name.lowercase()}"),
+                                    ) {
+                                        val tabContentColor = LocalContentColor.current
+                                        Icon(
+                                            imageVector = if (dir == DebtDirection.ME_DEBEN) {
+                                                Icons.Rounded.ArrowDownward
+                                            } else {
+                                                Icons.Rounded.ArrowUpward
+                                            },
+                                            contentDescription = null,
+                                            tint = tabContentColor,
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                    },
-                                )
+                                        Text(
+                                            text = dir.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tabContentColor,
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         if (uiState.totalToPay > 0.0 || uiState.totalToCollect > 0.0) {
                             val net = uiState.netBalance
                             val netPositive = net >= 0.0
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (netPositive) semantic.settledContainer.copy(alpha = 0.65f) else semantic.upcomingContainer.copy(alpha = 0.65f),
+                            LiquidGlassSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                tintColor = if (netPositive) semantic.settled else semantic.upcoming,
+                                elevation = 4.dp,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text = "Balance neto (Me deben − Yo debo)",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (netPositive) semantic.onSettledContainer else semantic.onUpcomingContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         text = (if (net > 0) "+" else "") + Formatters.formatMxn(net),
@@ -227,18 +305,26 @@ fun DashboardScreen(
                     }
                 }
 
-                // 1. Hero Summary Card
+                // 1. Hero Summary Card (smooth AGSL-safe fade on Yo debo <-> Me deben)
                 item(key = "hero_summary") {
-                    HeroSummaryCard(
-                        direction = uiState.selectedDirection,
-                        totalPending = uiState.totalPending,
-                        personasPending = uiState.personasPending,
-                        institucionesPending = uiState.institucionesPending,
-                        totalOriginalActive = uiState.totalOriginalActive,
-                        totalPaidActive = uiState.totalPaidActive,
-                        activeCount = uiState.activeCount,
-                        settledCount = uiState.settledCount,
-                    )
+                    AnimatedContent(
+                        targetState = uiState.selectedDirection,
+                        transitionSpec = {
+                            fadeIn(tween(220)).togetherWith(fadeOut(tween(180)))
+                        },
+                        label = "hero_direction_transition",
+                    ) { dir ->
+                        HeroSummaryCard(
+                            direction = dir,
+                            totalPending = uiState.totalPending,
+                            personasPending = uiState.personasPending,
+                            institucionesPending = uiState.institucionesPending,
+                            totalOriginalActive = uiState.totalOriginalActive,
+                            totalPaidActive = uiState.totalPaidActive,
+                            activeCount = uiState.activeCount,
+                            settledCount = uiState.settledCount,
+                        )
+                    }
                 }
 
                 // 2. Overdue Alert Banner
@@ -310,46 +396,49 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
                         ) {
                             items(DebtFilter.entries) { filter ->
-                                val directionTotalCount = uiState.activeCount + uiState.settledCount
-                                val count = when (filter) {
-                                    DebtFilter.TODAS -> directionTotalCount
-                                    DebtFilter.PERSONAS -> uiState.personasActiveCount
-                                    DebtFilter.INSTITUCIONES -> uiState.institucionesActiveCount
-                                    DebtFilter.LIQUIDADAS -> uiState.settledCount
-                                }
                                 val selected = uiState.selectedFilter == filter
-                                val chipSelectedBg = when (filter) {
-                                    DebtFilter.PERSONAS -> semantic.personContainer
-                                    DebtFilter.INSTITUCIONES -> semantic.institutionContainer
-                                    DebtFilter.LIQUIDADAS -> semantic.settledContainer
-                                    DebtFilter.TODAS -> MaterialTheme.colorScheme.primaryContainer
+                                val filterIcon = when (filter) {
+                                    DebtFilter.TODAS -> Icons.Rounded.GridView
+                                    DebtFilter.PERSONAS -> Icons.Rounded.Person
+                                    DebtFilter.INSTITUCIONES -> Icons.Rounded.AccountBalance
+                                    DebtFilter.LIQUIDADAS -> Icons.Rounded.CheckCircle
                                 }
-                                val chipSelectedFg = when (filter) {
-                                    DebtFilter.PERSONAS -> semantic.onPersonContainer
-                                    DebtFilter.INSTITUCIONES -> semantic.onInstitutionContainer
-                                    DebtFilter.LIQUIDADAS -> semantic.onSettledContainer
-                                    DebtFilter.TODAS -> MaterialTheme.colorScheme.onPrimaryContainer
+                                val accentColor = when (filter) {
+                                    DebtFilter.PERSONAS -> semantic.person
+                                    DebtFilter.INSTITUCIONES -> semantic.institution
+                                    DebtFilter.LIQUIDADAS -> semantic.settled
+                                    DebtFilter.TODAS -> if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
                                 }
-
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onSelectFilter(filter) },
-                                    modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = chipSelectedBg,
-                                        selectedLabelColor = chipSelectedFg,
-                                    ),
-                                    label = {
-                                        Text(
-                                            text = "${filter.label} ($count)",
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    },
+                                val fgColor by animateColorAsState(
+                                    targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onBackground,
+                                    label = "chip_fg_${filter.name}",
                                 )
+                                val iconTint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+                                if (backdrop != null) {
+                                    LiquidButton(
+                                        onClick = { onSelectFilter(filter) },
+                                        backdrop = backdrop,
+                                        modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = filterIcon,
+                                            contentDescription = null,
+                                            tint = iconTint,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = if (isReceivable && filter == DebtFilter.LIQUIDADAS) "Cobradas" else filter.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = fgColor,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -367,7 +456,7 @@ fun DashboardScreen(
                                 DebtFilter.INSTITUCIONES -> "Sin cobros a instituciones" to
                                     "No tienes reembolsos o cuentas por cobrar a empresas/instituciones."
                                 DebtFilter.TODAS -> "Sin cuentas por cobrar" to
-                                    "Toca el botón + Me deben para registrar dinero que prestaste."
+                                    "Toca el botón + Nuevo cobro para registrar dinero que prestaste."
                             }
                         } else {
                             when (uiState.selectedFilter) {
@@ -395,6 +484,7 @@ fun DashboardScreen(
                             item = displayItem.data,
                             schedule = displayItem.schedule,
                             onClick = { onDebtClick(displayItem.data.debt.id) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,36 +133,17 @@ fun HeroSummaryCard(
         label = "personas_ratio",
     )
 
-    Card(
+    val heroTint = if (isReceivable) Color(0xFF047857) else semantic.heroMid
+    LiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("hero_summary_card"),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(28.dp),
+        tintColor = heroTint,
+        selected = true,
+        elevation = 10.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = heroColors
-                    )
-                )
-        ) {
-            // Subtle architectural canvas rings for visual depth
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.06f),
-                    radius = size.width * 0.45f,
-                    center = Offset(size.width * 0.92f, size.height * 0.12f),
-                )
-                drawCircle(
-                    color = Color(0xFF2DD4BF).copy(alpha = 0.08f),
-                    radius = size.width * 0.28f,
-                    center = Offset(size.width * 0.08f, size.height * 0.96f),
-                )
-            }
+        Box(modifier = Modifier.fillMaxWidth()) {
 
             Column(
                 modifier = Modifier
@@ -279,9 +261,19 @@ private fun HeroBreakdownTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.12f),
+        modifier = modifier.border(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.52f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.30f),
+                )
+            ),
+            shape = RoundedCornerShape(18.dp),
+        ),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.16f),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
@@ -306,6 +298,7 @@ private fun HeroBreakdownTile(
             Text(
                 text = Formatters.formatMxn(amount),
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -729,28 +722,35 @@ fun EmptyDebtsState(
     subtitle: String,
     modifier: Modifier = Modifier,
 ) {
+    val semantic = MaterialTheme.debtColors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(width = 210.dp, height = 156.dp),
+        LiquidGlassSurface(
+            shape = CircleShape,
+            elevation = 8.dp,
+            modifier = Modifier.size(92.dp),
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_empty_debts_1797271486159),
-                contentDescription = "Sin deudas pendientes",
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier.fillMaxSize(),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Sin pendientes",
+                    tint = semantic.settled,
+                    modifier = Modifier.size(44.dp),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )

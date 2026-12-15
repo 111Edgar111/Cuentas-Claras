@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.backup.ParsedBackup
 import com.example.data.local.AppThemeMode
 import com.example.data.local.DebtCategory
@@ -81,8 +82,19 @@ class DebtViewModel(
 
     val authSessionStatus: StateFlow<SessionStatus> = sdkClient.sessionStatus
 
+    private val _devBypassAuth = MutableStateFlow(false)
+    val devBypassAuth: StateFlow<Boolean> = _devBypassAuth
+
+    fun enterDevMode() {
+        if (BuildConfig.DEBUG) {
+            _devBypassAuth.value = true
+        }
+    }
+
     fun currentUserEmail(): String? = sdkClient.currentUserEmail()
+        ?: if (BuildConfig.DEBUG && _devBypassAuth.value) "Modo desarrollo (local)" else null
     fun currentUserDisplayName(): String? = sdkClient.currentUserDisplayName()
+        ?: if (BuildConfig.DEBUG && _devBypassAuth.value) "Desarrollador" else null
 
     private val _selectedDirection = MutableStateFlow(DebtDirection.YO_DEBO)
     private val _selectedFilter = MutableStateFlow(DebtFilter.TODAS)
@@ -296,6 +308,7 @@ class DebtViewModel(
 
     fun signOutGoogle(context: android.content.Context, onDone: () -> Unit = {}) {
         viewModelScope.launch(appErrorHandler) {
+            _devBypassAuth.value = false
             syncEngine.clearLocalCacheForSignOut()
             runCatching { sdkClient.signOut() }
             GoogleCredentialHelper.clearCredentialState(context)
