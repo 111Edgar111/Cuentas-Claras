@@ -11,7 +11,7 @@
 
 <br />
 
-[![Descargar APK](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Descargar_APK_(Android)-1E40AF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/111Edgar111/Cuentas-Claras/raw/main/releases/Cuentas-Claras.apk)
+[![Descargar última versión](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Descargar_APK_(Releases)-1E40AF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/111Edgar111/Cuentas-Claras/releases/latest)
 
 </div>
 
@@ -19,8 +19,8 @@
 
 ## 📲 Descarga e instalación directa (Android)
 
-1. Descarga el archivo instalador directamente desde aquí:  
-   👉 **[`Cuentas-Claras.apk`](https://github.com/111Edgar111/Cuentas-Claras/raw/main/releases/Cuentas-Claras.apk)** *(ubicado en [`releases/Cuentas-Claras.apk`](releases/Cuentas-Claras.apk))*
+1. Ve a la última versión publicada en GitHub Releases y descarga `Cuentas-Claras.apk`:  
+   👉 **[Descargar última versión (GitHub Releases)](https://github.com/111Edgar111/Cuentas-Claras/releases/latest)**
 2. Abre el archivo descargado en tu dispositivo Android.
 3. Si Android lo solicita, habilita **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
 4. Abre **Cuentas Claras** y toca **"Continuar con Google"** para respaldar y sincronizar tus cuentas de forma privada.

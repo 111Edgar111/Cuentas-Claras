@@ -21,3 +21,6 @@ debug.keystore
 *.keystore
 keystore.properties
 .android-preview/
+*.apk
+releases/
+.antigravity/
