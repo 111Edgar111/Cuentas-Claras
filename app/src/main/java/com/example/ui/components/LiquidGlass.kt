@@ -20,6 +20,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -118,120 +119,112 @@ fun LiquidGlassBackdrop(
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Rich iOS-26-style high-contrast fluid wallpaper spanning the ENTIRE screen
-        // (top, middle, and bottom) so every Liquid Glass surface & LazyScrollGlassCard
-        // visibly refracts crisp curved color boundaries as you scroll.
-        Canvas(
+        // Rich iOS-26-style high-contrast fluid wallpaper cached via drawWithCache
+        // inside a layerBackdrop container so Paths & Brushes are built ONCE per size/color change.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop),
         ) {
-            val w = size.width
-            val h = size.height
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
 
-            // 1. Base luminous gradient
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(bgTop, bgBottom)
-                )
-            )
+                        val baseBrush = Brush.verticalGradient(colors = listOf(bgTop, bgBottom))
 
-            // 2. Top-right bold cobalt/cyan crest (refracts behind Settings, LiquidBottomTabs & Hero)
-            val upperCrest = Path().apply {
-                moveTo(w * 0.42f, -40f)
-                cubicTo(
-                    w * 0.30f, h * 0.16f,
-                    w * 0.56f, h * 0.34f,
-                    w + 60f, h * 0.32f,
-                )
-                lineTo(w + 60f, -40f)
-                close()
-            }
-            drawPath(
-                path = upperCrest,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        shape1Start.copy(alpha = if (isDark) 0.78f else 0.76f),
-                        shape1End.copy(alpha = if (isDark) 0.64f else 0.62f),
-                    ),
-                    start = Offset(w * 0.38f, 0f),
-                    end = Offset(w, h * 0.36f),
-                ),
-            )
+                        val upperCrest = Path().apply {
+                            moveTo(w * 0.42f, -40f)
+                            cubicTo(
+                                w * 0.30f, h * 0.16f,
+                                w * 0.56f, h * 0.34f,
+                                w + 60f, h * 0.32f,
+                            )
+                            lineTo(w + 60f, -40f)
+                            close()
+                        }
+                        val upperBrush = Brush.linearGradient(
+                            colors = listOf(
+                                shape1Start.copy(alpha = if (isDark) 0.78f else 0.76f),
+                                shape1End.copy(alpha = if (isDark) 0.64f else 0.62f),
+                            ),
+                            start = Offset(w * 0.38f, 0f),
+                            end = Offset(w, h * 0.36f),
+                        )
 
-            // 3. Mid-left to right sweeping aqua ribbon (refracts behind Filters & top Debt Cards)
-            val midRibbon = Path().apply {
-                moveTo(-60f, h * 0.34f)
-                cubicTo(
-                    w * 0.32f, h * 0.28f,
-                    w * 0.64f, h * 0.50f,
-                    w + 60f, h * 0.42f,
-                )
-                lineTo(w + 60f, h * 0.64f)
-                cubicTo(
-                    w * 0.62f, h * 0.70f,
-                    w * 0.28f, h * 0.50f,
-                    -60f, h * 0.58f,
-                )
-                close()
-            }
-            drawPath(
-                path = midRibbon,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        shape1End.copy(alpha = if (isDark) 0.66f else 0.68f),
-                        shape2Start.copy(alpha = if (isDark) 0.58f else 0.62f),
-                    ),
-                    start = Offset(0f, h * 0.34f),
-                    end = Offset(w, h * 0.64f),
-                ),
-            )
+                        val midRibbon = Path().apply {
+                            moveTo(-60f, h * 0.34f)
+                            cubicTo(
+                                w * 0.32f, h * 0.28f,
+                                w * 0.64f, h * 0.50f,
+                                w + 60f, h * 0.42f,
+                            )
+                            lineTo(w + 60f, h * 0.64f)
+                            cubicTo(
+                                w * 0.62f, h * 0.70f,
+                                w * 0.28f, h * 0.50f,
+                                -60f, h * 0.58f,
+                            )
+                            close()
+                        }
+                        val midBrush = Brush.linearGradient(
+                            colors = listOf(
+                                shape1End.copy(alpha = if (isDark) 0.66f else 0.68f),
+                                shape2Start.copy(alpha = if (isDark) 0.58f else 0.62f),
+                            ),
+                            start = Offset(0f, h * 0.34f),
+                            end = Offset(w, h * 0.64f),
+                        )
 
-            // 4. Lower-left to bottom-right deep diagonal wave (refracts behind lower Debt Cards & FAB)
-            val lowerWave = Path().apply {
-                moveTo(-60f, h * 0.72f)
-                cubicTo(
-                    w * 0.30f, h * 0.64f,
-                    w * 0.58f, h * 0.84f,
-                    w + 60f, h * 0.68f,
-                )
-                lineTo(w + 60f, h + 60f)
-                lineTo(-60f, h + 60f)
-                close()
-            }
-            drawPath(
-                path = lowerWave,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        shape2End.copy(alpha = if (isDark) 0.68f else 0.66f),
-                        shape1Start.copy(alpha = if (isDark) 0.80f else 0.78f),
-                    ),
-                    start = Offset(0f, h * 0.68f),
-                    end = Offset(w, h),
-                ),
-            )
+                        val lowerWave = Path().apply {
+                            moveTo(-60f, h * 0.72f)
+                            cubicTo(
+                                w * 0.30f, h * 0.64f,
+                                w * 0.58f, h * 0.84f,
+                                w + 60f, h * 0.68f,
+                            )
+                            lineTo(w + 60f, h + 60f)
+                            lineTo(-60f, h + 60f)
+                            close()
+                        }
+                        val lowerBrush = Brush.linearGradient(
+                            colors = listOf(
+                                shape2End.copy(alpha = if (isDark) 0.68f else 0.66f),
+                                shape1Start.copy(alpha = if (isDark) 0.80f else 0.78f),
+                            ),
+                            start = Offset(0f, h * 0.68f),
+                            end = Offset(w, h),
+                        )
 
-            // 5. Crisp bright highlight arc slicing the bottom-left for high-contrast glass edge refraction
-            val lowerPearlArc = Path().apply {
-                moveTo(-40f, h * 0.84f)
-                cubicTo(
-                    w * 0.24f, h * 0.76f,
-                    w * 0.48f, h * 0.90f,
-                    w * 0.72f, h + 40f,
-                )
-                lineTo(-40f, h + 40f)
-                close()
-            }
-            drawPath(
-                path = lowerPearlArc,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        if (isDark) shape1End.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.72f),
-                        if (isDark) shape2Start.copy(alpha = 0.22f) else bgTop.copy(alpha = 0.55f),
-                    ),
-                    start = Offset(0f, h * 0.78f),
-                    end = Offset(w * 0.65f, h),
-                ),
+                        val lowerPearlArc = Path().apply {
+                            moveTo(-40f, h * 0.84f)
+                            cubicTo(
+                                w * 0.24f, h * 0.76f,
+                                w * 0.48f, h * 0.90f,
+                                w * 0.72f, h + 40f,
+                            )
+                            lineTo(-40f, h + 40f)
+                            close()
+                        }
+                        val lowerPearlBrush = Brush.linearGradient(
+                            colors = listOf(
+                                if (isDark) shape1End.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.72f),
+                                if (isDark) shape2Start.copy(alpha = 0.22f) else bgTop.copy(alpha = 0.55f),
+                            ),
+                            start = Offset(0f, h * 0.78f),
+                            end = Offset(w * 0.65f, h),
+                        )
+
+                        onDrawBehind {
+                            drawRect(brush = baseBrush)
+                            drawPath(path = upperCrest, brush = upperBrush)
+                            drawPath(path = midRibbon, brush = midBrush)
+                            drawPath(path = lowerWave, brush = lowerBrush)
+                            drawPath(path = lowerPearlArc, brush = lowerPearlBrush)
+                        }
+                    },
             )
         }
 
@@ -285,12 +278,12 @@ fun LiquidGlassSurface(
                         if (isDark || selected) {
                             vibrancy()
                         }
-                        blur(radius = if (selected) 4.dp.toPx() else 8.dp.toPx())
+                        blur(radius = if (selected) 4.dp.toPx() else 6.dp.toPx())
                         lens(
                             refractionHeight = 14.dp.toPx(),
-                            refractionAmount = 24.dp.toPx(),
+                            refractionAmount = 22.dp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true,
+                            chromaticAberration = false,
                         )
                     },
                     onDrawSurface = {

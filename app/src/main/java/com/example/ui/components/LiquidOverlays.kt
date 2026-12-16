@@ -252,7 +252,8 @@ fun LiquidBottomSheetOverlay(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onDismiss,
-            ),
+            )
+            .imePadding(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         LiquidGlassSurface(
@@ -274,8 +275,7 @@ fun LiquidBottomSheetOverlay(
                         if (isDark) Color(0xFF0F172A).copy(alpha = 0.60f)
                         else Color(0xFFF8FAFC).copy(alpha = 0.62f)
                     )
-                    .navigationBarsPadding()
-                    .imePadding(),
+                    .navigationBarsPadding(),
             ) {
                 // Drag handle pill
                 Box(

@@ -47,6 +47,8 @@ import com.example.ui.theme.debtColors
 import com.example.util.Formatters
 import java.util.Locale
 
+private val PAYMENT_DECIMAL_REGEX = Regex("^\\d*\\.?\\d{0,2}$")
+
 @Composable
 fun PaymentBottomSheet(
     debtWithPayments: DebtWithPayments,
@@ -123,7 +125,7 @@ fun PaymentBottomSheet(
             value = amountText,
             onValueChange = { raw ->
                 val cleaned = raw.replace(",", ".")
-                if (cleaned.isEmpty() || cleaned.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                if (cleaned.isEmpty() || cleaned.matches(PAYMENT_DECIMAL_REGEX)) {
                     amountText = cleaned
                     amountError = null
                 }

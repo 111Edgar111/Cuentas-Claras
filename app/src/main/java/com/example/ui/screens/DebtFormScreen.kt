@@ -13,11 +13,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,6 +81,9 @@ private val INSTITUTION_SUGGESTIONS = listOf(
 )
 
 private val INSTALLMENT_PRESETS = listOf(3, 6, 9, 12, 18, 24)
+private val FORM_DECIMAL_REGEX = Regex("^\\d*\\.?\\d{0,2}$")
+private val FORM_DIGITS_3_REGEX = Regex("^\\d{1,3}$")
+private val FORM_DIGITS_2_REGEX = Regex("^\\d{1,2}$")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,7 +182,7 @@ fun DebtFormScreen(
 
     val backdrop = LocalLiquidBackdrop.current
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.systemBars,
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
@@ -239,8 +243,7 @@ fun DebtFormScreen(
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .imePadding(),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Card 1: Tipo de cuenta y acreedor
@@ -510,7 +513,7 @@ fun DebtFormScreen(
                             value = totalAmountText,
                             onValueChange = { raw ->
                                 val cleaned = raw.replace(",", ".")
-                                if (cleaned.isEmpty() || cleaned.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                if (cleaned.isEmpty() || cleaned.matches(FORM_DECIMAL_REGEX)) {
                                     totalAmountText = cleaned
                                     amountError = null
                                 }
@@ -564,7 +567,7 @@ fun DebtFormScreen(
                                     GlassTextField(
                                         value = totalInstallmentsText,
                                         onValueChange = { raw ->
-                                            if (raw.isEmpty() || raw.matches(Regex("^\\d{1,3}$"))) {
+                                            if (raw.isEmpty() || raw.matches(FORM_DIGITS_3_REGEX)) {
                                                 totalInstallmentsText = raw
                                             }
                                         },
@@ -577,7 +580,7 @@ fun DebtFormScreen(
                                         value = interestRateText,
                                         onValueChange = { raw ->
                                             val cleaned = raw.replace(",", ".")
-                                            if (cleaned.isEmpty() || cleaned.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                            if (cleaned.isEmpty() || cleaned.matches(FORM_DECIMAL_REGEX)) {
                                                 interestRateText = cleaned
                                             }
                                         },
@@ -597,7 +600,7 @@ fun DebtFormScreen(
                                 GlassTextField(
                                     value = cutOffDayText,
                                     onValueChange = { raw ->
-                                        if (raw.isEmpty() || raw.matches(Regex("^\\d{1,2}$"))) {
+                                        if (raw.isEmpty() || raw.matches(FORM_DIGITS_2_REGEX)) {
                                             cutOffDayText = raw
                                             dayError = null
                                         }
@@ -611,7 +614,7 @@ fun DebtFormScreen(
                                 GlassTextField(
                                     value = paymentDueDayText,
                                     onValueChange = { raw ->
-                                        if (raw.isEmpty() || raw.matches(Regex("^\\d{1,2}$"))) {
+                                        if (raw.isEmpty() || raw.matches(FORM_DIGITS_2_REGEX)) {
                                             paymentDueDayText = raw
                                             dayError = null
                                         }
@@ -773,6 +776,7 @@ fun DebtFormScreen(
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.ime))
             }
         }
     }
