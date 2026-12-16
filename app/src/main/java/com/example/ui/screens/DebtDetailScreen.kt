@@ -9,8 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +64,7 @@ import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.local.DebtWithPayments
 import com.example.data.local.PaymentEntity
+import com.example.ui.components.LiquidAlertDialog
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
@@ -77,7 +76,7 @@ import com.example.util.DebtScheduleCalculator
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DebtDetailScreen(
     debtWithPayments: DebtWithPayments?,
@@ -447,10 +446,10 @@ fun DebtDetailScreen(
                         .associateBy { it.installmentNumber!! }
 
                     item(key = "installments_card") {
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, semantic.cardBorder),
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(22.dp),
+                            elevation = 5.dp,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -501,53 +500,63 @@ fun DebtDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
 
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    (1..totalInstallments).forEach { month ->
-                                        val isPaid = month in paidSet || debtWithPayments.isSettled
-                                        val existing = paymentsByInstallment[month]
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    (1..totalInstallments).chunked(3).forEach { rowMonths ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            rowMonths.forEach { month ->
+                                                val isPaid = month in paidSet || debtWithPayments.isSettled
+                                                val existing = paymentsByInstallment[month]
 
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (isPaid) semantic.settledContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isPaid) semantic.settled.copy(alpha = 0.4f) else semantic.cardBorder,
-                                            ),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable {
-                                                    if (existing != null) {
-                                                        editingPayment = existing
-                                                        preselectedInstallment = null
-                                                        showPaymentSheet = true
-                                                    } else if (!debtWithPayments.isSettled) {
-                                                        editingPayment = null
-                                                        preselectedInstallment = month
-                                                        showPaymentSheet = true
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = if (isPaid) semantic.settledContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isPaid) semantic.settled.copy(alpha = 0.4f) else semantic.cardBorder,
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable {
+                                                            if (existing != null) {
+                                                                editingPayment = existing
+                                                                preselectedInstallment = null
+                                                                showPaymentSheet = true
+                                                            } else if (!debtWithPayments.isSettled) {
+                                                                editingPayment = null
+                                                                preselectedInstallment = month
+                                                                showPaymentSheet = true
+                                                            }
+                                                        }
+                                                        .testTag("installment_chip_$month"),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isPaid) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                            contentDescription = null,
+                                                            tint = if (isPaid) semantic.settled else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(15.dp),
+                                                        )
+                                                        Spacer(modifier = Modifier.size(5.dp))
+                                                        Text(
+                                                            text = "Mes $month",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (isPaid) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (isPaid) semantic.onSettledContainer else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                        )
                                                     }
                                                 }
-                                                .testTag("installment_chip_$month"),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isPaid) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                                    contentDescription = null,
-                                                    tint = if (isPaid) semantic.settled else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Text(
-                                                    text = "Mes $month",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (isPaid) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (isPaid) semantic.onSettledContainer else MaterialTheme.colorScheme.onSurface,
-                                                )
+                                            }
+                                            repeat(3 - rowMonths.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
                                     }
@@ -559,10 +568,10 @@ fun DebtDetailScreen(
 
                 // 4. Debt Metadata Details Card
                 item(key = "details_card") {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, semantic.cardBorder),
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = 5.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -650,10 +659,10 @@ fun DebtDetailScreen(
 
                 if (debtWithPayments.sortedPayments.isEmpty()) {
                     item(key = "history_empty") {
-                        Surface(
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = 4.dp,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         ) {
                             Text(
                                 text = "Aún no has registrado abonos para esta deuda. Toca \"Registrar Abono\" cuando realices tu primer pago.",
@@ -705,53 +714,41 @@ fun DebtDetailScreen(
     }
 
     if (showDeleteDebtDialog && debtWithPayments != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDebtDialog = false },
-            title = { Text("¿Eliminar deuda?") },
-            text = {
-                Text("Se eliminará \"${debtWithPayments.debt.creditorName}\" y todo su historial de abonos de forma permanente.")
+        LiquidAlertDialog(
+            title = "¿Eliminar deuda?",
+            onDismiss = { showDeleteDebtDialog = false },
+            confirmLabel = "Eliminar",
+            confirmTint = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                showDeleteDebtDialog = false
+                onDeleteDebt(debtWithPayments.debt.id)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDebtDialog = false
-                        onDeleteDebt(debtWithPayments.debt.id)
-                    }
-                ) {
-                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDebtDialog = false }) {
-                    Text("Cancelar")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Se eliminará \"${debtWithPayments.debt.creditorName}\" y todo su historial de abonos de forma permanente.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     paymentToDelete?.let { payment ->
-        AlertDialog(
-            onDismissRequest = { paymentToDelete = null },
-            title = { Text("¿Eliminar abono?") },
-            text = {
-                Text("Se eliminará el abono de ${Formatters.formatMxn(payment.amount)} y el saldo restante se recalculará automáticamente.")
+        LiquidAlertDialog(
+            title = "¿Eliminar abono?",
+            onDismiss = { paymentToDelete = null },
+            confirmLabel = "Eliminar",
+            confirmTint = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                onDeletePayment(payment.id)
+                paymentToDelete = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeletePayment(payment.id)
-                        paymentToDelete = null
-                    }
-                ) {
-                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { paymentToDelete = null }) {
-                    Text("Cancelar")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Se eliminará el abono de ${Formatters.formatMxn(payment.amount)} y el saldo restante se recalculará automáticamente.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -784,11 +781,12 @@ private fun PaymentHistoryRow(
 ) {
     val semantic = MaterialTheme.debtColors
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, semantic.cardBorder),
-        modifier = Modifier.testTag("payment_row_${payment.id}"),
+    LiquidGlassSurface(
+        shape = RoundedCornerShape(18.dp),
+        elevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("payment_row_${payment.id}"),
     ) {
         Row(
             modifier = Modifier

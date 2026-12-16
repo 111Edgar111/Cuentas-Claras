@@ -1,14 +1,22 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -31,6 +40,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -43,22 +53,30 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -74,6 +92,7 @@ import com.example.data.local.DebtWithPayments
 import com.example.data.local.InstitutionDebtType
 import com.example.data.local.PaymentMethod
 import com.example.ui.theme.debtColors
+import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.util.DebtScheduleInfo
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
@@ -226,28 +245,6 @@ fun HeroSummaryCard(
                         modifier = Modifier.weight(1f),
                     )
                 }
-
-                if (totalOriginalActive > 0.0) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val pct = (overallProgress * 100).toInt()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (isReceivable) "Avance de cobro en préstamos activos" else "Avance general en deudas activas",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantic.heroTextSecondary,
-                        )
-                        Text(
-                            text = if (isReceivable) "$pct% cobrado" else "$pct% pagado",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF5EEAD4),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
             }
         }
     }
@@ -395,15 +392,14 @@ fun UpcomingPaymentCard(
         if (item.debt.category == DebtCategory.PERSONA) semantic.onPersonContainer else semantic.onInstitutionContainer
     }
 
-    Card(
+    LiquidGlassSurface(
         modifier = modifier
-            .width(214.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(204.dp)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag("upcoming_card_${item.debt.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, semantic.cardBorder),
+        shape = RoundedCornerShape(20.dp),
+        elevation = 4.dp,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -514,35 +510,48 @@ fun DebtItemCard(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "debt_progress_${debt.id}",
     )
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "debt_press_${debt.id}",
+    )
 
-    Card(
+    LazyScrollGlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .testTag("debt_card_${debt.id}"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = if (schedule.urgency == PaymentUrgency.OVERDUE) 1.5.dp else 1.dp,
-            color = if (schedule.urgency == PaymentUrgency.OVERDUE) {
-                semantic.overdue.copy(alpha = 0.55f)
-            } else {
-                semantic.cardBorder
-            },
-        ),
+        cornerRadius = 24.dp,
+        tintColor = if (schedule.urgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accentContainer),
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accentContainer.copy(alpha = 0.85f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -553,32 +562,41 @@ fun DebtItemCard(
                         },
                         contentDescription = debt.category.displayName,
                         tint = accentColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = debt.creditorName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = buildString {
-                            if (debt.title.isNotBlank()) append(debt.title)
-                            else append(debt.institutionType?.displayName ?: "Préstamo directo")
-                        },
+                        text = debt.creditorName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = buildString {
+                        val concept = debt.title.ifBlank {
+                            debt.institutionType?.displayName ?: "Préstamo directo"
+                        }
+                        append(concept)
+                        if (item.hasInstallments) {
+                            append(" · ${item.paidInstallmentsCount}/${debt.totalInstallments} meses")
+                        } else if (schedule.urgency == PaymentUrgency.OVERDUE ||
+                            schedule.urgency == PaymentUrgency.DUE_TODAY ||
+                            schedule.urgency == PaymentUrgency.UPCOMING_7_DAYS
+                        ) {
+                            append(" · ${schedule.statusLabel}")
+                        }
+                    }
+                    Text(
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (schedule.urgency == PaymentUrgency.OVERDUE) {
+                            semantic.overdue
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -588,127 +606,211 @@ fun DebtItemCard(
                     if (item.isSettled) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = semantic.settledContainer,
+                            color = semantic.settledContainer.copy(alpha = 0.9f),
                         ) {
                             Text(
                                 text = "Liquidada",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = semantic.onSettledContainer,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
                     } else {
                         Text(
                             text = Formatters.formatMxn(item.remainingBalance),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
-                            text = "de ${Formatters.formatMxnCompact(debt.totalAmount)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            if (!item.isSettled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(animatedProgress)
+                                .clip(RoundedCornerShape(50))
+                                .background(accentColor)
+                        )
+                    }
+                    Text(
+                        text = "${(item.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
 
-            // Smooth progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+@Composable
+fun GroupedDebtCard(
+    group: CreditorDebtGroup,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = MaterialTheme.debtColors
+
+    val accentColor = when {
+        group.isAllSettled -> semantic.settled
+        group.category == DebtCategory.PERSONA -> semantic.person
+        else -> semantic.institution
+    }
+    val accentContainer = when {
+        group.isAllSettled -> semantic.settledContainer
+        group.category == DebtCategory.PERSONA -> semantic.personContainer
+        else -> semantic.institutionContainer
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = group.progress,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "group_progress_${group.groupKey}",
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "group_press_${group.groupKey}",
+    )
+
+    LazyScrollGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .testTag("grouped_debt_card_${group.groupKey}"),
+        cornerRadius = 24.dp,
+        tintColor = if (group.highestUrgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(animatedProgress)
-                        .clip(RoundedCornerShape(50))
-                        .background(accentColor)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Footer metadata badges
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accentContainer.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    // Category / type chip
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = accentContainer,
-                    ) {
-                        Text(
-                            text = if (debt.category == DebtCategory.PERSONA) {
-                                "Persona"
-                            } else {
-                                debt.institutionType?.shortLabel ?: "Institución"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = onAccentContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = if (group.isAllSettled) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            categoryIcon(group.category, group.items.firstOrNull()?.data?.debt?.institutionType)
+                        },
+                        contentDescription = group.category.displayName,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
 
-                    // Installment progress tag
-                    if (item.hasInstallments) {
+                Text(
+                    text = group.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (group.isAllSettled) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            color = semantic.settledContainer.copy(alpha = 0.9f),
                         ) {
                             Text(
-                                text = "Pago ${item.paidInstallmentsCount} de ${debt.totalInstallments}",
+                                text = "Liquidada",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                color = semantic.onSettledContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
-                    }
-                }
-
-                // Schedule / urgency status
-                val (statusBg, statusFg) = when (schedule.urgency) {
-                    PaymentUrgency.OVERDUE -> semantic.overdueContainer to semantic.onOverdueContainer
-                    PaymentUrgency.DUE_TODAY, PaymentUrgency.UPCOMING_7_DAYS ->
-                        semantic.upcomingContainer to semantic.onUpcomingContainer
-                    PaymentUrgency.UPCOMING_15_DAYS ->
-                        accentContainer to onAccentContainer
-                    PaymentUrgency.SETTLED ->
-                        semantic.settledContainer to semantic.onSettledContainer
-                    PaymentUrgency.ON_TRACK ->
-                        Color.Transparent to MaterialTheme.colorScheme.onSurfaceVariant
-                }
-
-                if (statusBg != Color.Transparent) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = statusBg,
-                    ) {
+                    } else {
                         Text(
-                            text = schedule.statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusFg,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            text = Formatters.formatMxn(group.totalRemaining),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Ver cuentas de ${group.displayName}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            if (!group.isAllSettled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(animatedProgress)
+                                .clip(RoundedCornerShape(50))
+                                .background(accentColor)
+                        )
+                    }
                     Text(
-                        text = schedule.statusLabel,
+                        text = "${(group.progress * 100).toInt()}%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = statusFg,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -774,42 +876,70 @@ fun DatePickerField(
     testTagName: String = "date_picker_field",
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = selectedMillis?.let { Formatters.formatDateMedium(it) } ?: "",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.CalendarMonth,
-                    contentDescription = null,
-                )
-            },
-            trailingIcon = {
-                if (selectedMillis != null && onClear != null) {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Quitar fecha",
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val containerColor = if (isLight) Color(0xFFF1F5F9).copy(alpha = 0.58f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+    val borderColor = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+    val displayText = selectedMillis?.let { Formatters.formatDateMedium(it) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp),
         )
-        // Transparent clickable overlay across the field (leaving trailing clear icon tappable)
-        Box(
+
+        Row(
             modifier = Modifier
-                .matchParentSize()
-                .padding(end = if (selectedMillis != null && onClear != null) 48.dp else 0.dp)
+                .fillMaxWidth()
+                .height(50.dp)
                 .clip(RoundedCornerShape(14.dp))
+                .background(containerColor)
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                 .clickable(onClick = onOpenPicker)
-                .testTag(testTagName)
-        )
+                .padding(start = 14.dp, end = if (selectedMillis != null && onClear != null) 4.dp else 14.dp)
+                .testTag(testTagName),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CalendarMonth,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = displayText ?: placeholder,
+                style = if (displayText != null) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                color = if (displayText != null) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectedMillis != null && onClear != null) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Quitar fecha",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

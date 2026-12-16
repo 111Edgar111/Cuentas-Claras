@@ -29,12 +29,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import android.net.Uri
+import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.components.AppNotificationOverlay
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.screens.CreditorDetailScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DebtDetailScreen
 import com.example.ui.screens.DebtFormScreen
@@ -45,13 +48,19 @@ import io.github.jan.supabase.auth.status.SessionStatus
 
 object Routes {
     const val ROUTE_DASHBOARD = "dashboard"
+    const val ROUTE_CREDITOR_DETAIL = "creditor_detail/{groupKey}"
     const val ROUTE_DEBT_DETAIL = "debt_detail/{debtId}"
-    const val ROUTE_DEBT_ADD = "debt_add?direction={direction}"
+    const val ROUTE_DEBT_ADD = "debt_add?direction={direction}&category={category}&creditor={creditor}"
     const val ROUTE_DEBT_EDIT = "debt_edit/{debtId}"
     const val ROUTE_SETTINGS = "settings"
 
+    fun creditorDetail(groupKey: String): String = "creditor_detail/${Uri.encode(groupKey)}"
     fun debtDetail(debtId: Long): String = "debt_detail/$debtId"
-    fun debtAdd(direction: DebtDirection): String = "debt_add?direction=${direction.name}"
+    fun debtAdd(
+        direction: DebtDirection,
+        category: DebtCategory = DebtCategory.PERSONA,
+        creditor: String = "",
+    ): String = "debt_add?direction=${direction.name}&category=${category.name}&creditor=${Uri.encode(creditor)}"
     fun debtEdit(debtId: Long): String = "debt_edit/$debtId"
 }
 
@@ -151,11 +160,34 @@ fun CuentasClarasNavHost(
                 onDebtClick = { debtId ->
                     navController.navigate(Routes.debtDetail(debtId))
                 },
+                onGroupClick = { groupKey ->
+                    navController.navigate(Routes.creditorDetail(groupKey))
+                },
                 onAddDebtClick = { direction ->
                     navController.navigate(Routes.debtAdd(direction))
                 },
                 onSettingsClick = {
                     navController.navigate(Routes.ROUTE_SETTINGS)
+                },
+            )
+        }
+
+        composable(
+            route = Routes.ROUTE_CREDITOR_DETAIL,
+            arguments = listOf(navArgument("groupKey") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val groupKey = backStackEntry.arguments?.getString("groupKey").orEmpty()
+            val group = dashboardState.groupedDebts.firstOrNull { it.groupKey == groupKey }
+
+            CreditorDetailScreen(
+                group = group,
+                direction = dashboardState.selectedDirection,
+                onBack = { navController.popBackStack() },
+                onDebtClick = { debtId ->
+                    navController.navigate(Routes.debtDetail(debtId))
+                },
+                onAddDebtForCreditor = { dir, cat, name ->
+                    navController.navigate(Routes.debtAdd(dir, cat, name))
                 },
             )
         }
@@ -194,7 +226,15 @@ fun CuentasClarasNavHost(
                 navArgument("direction") {
                     type = NavType.StringType
                     defaultValue = DebtDirection.YO_DEBO.name
-                }
+                },
+                navArgument("category") {
+                    type = NavType.StringType
+                    defaultValue = DebtCategory.PERSONA.name
+                },
+                navArgument("creditor") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
             ),
             enterTransition = {
                 slideInVertically(
@@ -210,11 +250,19 @@ fun CuentasClarasNavHost(
             },
         ) { backStackEntry ->
             val dirArg = backStackEntry.arguments?.getString("direction")
+            val catArg = backStackEntry.arguments?.getString("category")
+            val creditorArg = backStackEntry.arguments?.getString("creditor").orEmpty()
             val initialDir = runCatching { DebtDirection.valueOf(dirArg.orEmpty()) }
                 .getOrDefault(DebtDirection.YO_DEBO)
+            val initialCat = runCatching { DebtCategory.valueOf(catArg.orEmpty()) }
+                .getOrDefault(DebtCategory.PERSONA)
             DebtFormScreen(
                 existingDebt = null,
                 initialDirection = initialDir,
+                initialCategory = initialCat,
+                initialCreditorName = creditorArg,
+                knownPeopleNames = dashboardState.knownPeopleNames,
+                knownInstitutionNames = dashboardState.knownInstitutionNames,
                 onBack = { navController.popBackStack() },
                 onSave = { debt ->
                     viewModel.saveDebt(debt) {
@@ -247,6 +295,8 @@ fun CuentasClarasNavHost(
             debtWithPayments?.let { loaded ->
                 DebtFormScreen(
                     existingDebt = loaded.debt,
+                    knownPeopleNames = dashboardState.knownPeopleNames,
+                    knownInstitutionNames = dashboardState.knownInstitutionNames,
                     onBack = { navController.popBackStack() },
                     onSave = { updated ->
                         viewModel.saveDebt(updated) {

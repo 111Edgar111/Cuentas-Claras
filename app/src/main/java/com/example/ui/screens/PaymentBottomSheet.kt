@@ -1,34 +1,24 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -36,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,12 +36,17 @@ import com.example.data.local.DebtWithPayments
 import com.example.data.local.PaymentEntity
 import com.example.data.local.PaymentMethod
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.GlassPillChip
+import com.example.ui.components.GlassTextField
+import com.example.ui.components.LiquidBottomSheetOverlay
+import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.MxDatePickerDialog
+import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.components.paymentMethodIcon
+import com.example.ui.theme.debtColors
 import com.example.util.Formatters
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PaymentBottomSheet(
     debtWithPayments: DebtWithPayments,
@@ -59,7 +55,8 @@ fun PaymentBottomSheet(
     onDismiss: () -> Unit,
     onSave: (PaymentEntity) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val semantic = MaterialTheme.debtColors
+    val backdrop = LocalLiquidBackdrop.current
     val isEditing = editingPayment != null
     val isReceivable = debtWithPayments.debt.direction == DebtDirection.ME_DEBEN
 
@@ -95,27 +92,14 @@ fun PaymentBottomSheet(
     var amountError by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // Available balance ceiling for preset suggestions
     val effectiveRemaining = if (editingPayment != null) {
         debtWithPayments.remainingBalance + editingPayment.amount
     } else {
         debtWithPayments.remainingBalance
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+    LiquidBottomSheetOverlay(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = when {
                     isEditing && isReceivable -> "Editar cobro"
@@ -127,221 +111,262 @@ fun PaymentBottomSheet(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-
             Text(
-                text = "${debtWithPayments.debt.creditorName} · ${if (isReceivable) "Por cobrar" else "Saldo pendiente"}: ${Formatters.formatMxn(debtWithPayments.remainingBalance)}",
+                text = "${debtWithPayments.debt.creditorName} · ${if (isReceivable) "Por cobrar" else "Pendiente"}: ${Formatters.formatMxn(debtWithPayments.remainingBalance)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
 
-            // Amount input
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { raw ->
-                    val cleaned = raw.replace(",", ".")
-                    if (cleaned.isEmpty() || cleaned.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
-                        amountText = cleaned
-                        amountError = null
-                    }
-                },
-                label = { Text(if (isReceivable) "Monto cobrado (MXN)" else "Monto abonado (MXN)") },
-                prefix = { Text("$ ") },
-                isError = amountError != null,
-                supportingText = amountError?.let { msg -> { Text(msg) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("payment_amount_input"),
-            )
-
-            // Quick amount preset chips
-            if (effectiveRemaining > 0.0) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (debtWithPayments.hasInstallments && debtWithPayments.suggestedInstallmentAmount > 0.0) {
-                        val monthly = debtWithPayments.suggestedInstallmentAmount
-                        AssistChip(
-                            onClick = {
-                                amountText = formatPlainDecimal(monthly)
-                                amountError = null
-                            },
-                            label = { Text("Mensualidad (${Formatters.formatMxnCompact(monthly)})") },
-                        )
-                    }
-                    AssistChip(
-                        onClick = {
-                            amountText = formatPlainDecimal(effectiveRemaining)
-                            amountError = null
-                        },
-                        label = { Text("Liquidar (${Formatters.formatMxnCompact(effectiveRemaining)})") },
-                    )
-                    if (effectiveRemaining >= 200.0) {
-                        val half = kotlin.math.round((effectiveRemaining / 2.0) * 100.0) / 100.0
-                        AssistChip(
-                            onClick = {
-                                amountText = formatPlainDecimal(half)
-                                amountError = null
-                            },
-                            label = { Text("50% (${Formatters.formatMxnCompact(half)})") },
-                        )
-                    }
+        // Amount input
+        GlassTextField(
+            value = amountText,
+            onValueChange = { raw ->
+                val cleaned = raw.replace(",", ".")
+                if (cleaned.isEmpty() || cleaned.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                    amountText = cleaned
+                    amountError = null
                 }
-            }
+            },
+            label = if (isReceivable) "Monto cobrado (MXN)" else "Monto abonado (MXN)",
+            placeholder = "0.00",
+            prefixText = "$",
+            suffixText = "MXN",
+            isError = amountError != null,
+            errorText = amountError,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            fieldModifier = Modifier.testTag("payment_amount_input"),
+        )
 
-            // Payment date
-            DatePickerField(
-                label = "Fecha del pago",
-                selectedMillis = paymentDateMillis,
-                onOpenPicker = { showDatePicker = true },
-                testTagName = "payment_date_field",
-            )
-
-            // Payment method selector
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Método de pago",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PaymentMethod.entries.forEach { method ->
-                        val selected = selectedMethod == method
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedMethod = method },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("payment_method_${method.name.lowercase()}"),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = paymentMethodIcon(method),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = method.displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Optional installment selector for MSI / parcialidades
-            if (debtWithPayments.hasInstallments) {
-                val totalMonths = debtWithPayments.debt.totalInstallments ?: 0
-                val alreadyPaid = debtWithPayments.paidInstallmentNumbers - setOfNotNull(editingPayment?.installmentNumber)
-                val selectableMonths = (1..totalMonths).filter { it !in alreadyPaid }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Asociar a mensualidad (opcional)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FilterChip(
-                            selected = selectedInstallment == null,
-                            onClick = { selectedInstallment = null },
-                            label = { Text("Abono libre") },
-                        )
-                        selectableMonths.take(12).forEach { monthNum ->
-                            val isSelected = selectedInstallment == monthNum
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedInstallment = monthNum
-                                    if (noteText.isBlank() || noteText.startsWith("Mensualidad ")) {
-                                        noteText = "Mensualidad $monthNum de $totalMonths"
-                                    }
-                                },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    }
-                                } else null,
-                                label = { Text("Mes $monthNum") },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Optional Note
-            OutlinedTextField(
-                value = noteText,
-                onValueChange = { noteText = it },
-                label = { Text("Nota opcional") },
-                placeholder = { Text("Ej. Transferencia SPEI, pago quincenal...") },
-                maxLines = 2,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("payment_note_input"),
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
+        // Quick amount preset pills
+        if (effectiveRemaining > 0.0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (debtWithPayments.hasInstallments && debtWithPayments.suggestedInstallmentAmount > 0.0) {
+                    val monthly = debtWithPayments.suggestedInstallmentAmount
+                    GlassPillChip(
+                        label = "Mensualidad (${Formatters.formatMxnCompact(monthly)})",
+                        selected = amountText == formatPlainDecimal(monthly),
+                        onClick = {
+                            amountText = formatPlainDecimal(monthly)
+                            amountError = null
+                        },
+                        selectedColor = semantic.settled,
+                    )
+                }
+                GlassPillChip(
+                    label = "Liquidar (${Formatters.formatMxnCompact(effectiveRemaining)})",
+                    selected = amountText == formatPlainDecimal(effectiveRemaining),
+                    onClick = {
+                        amountText = formatPlainDecimal(effectiveRemaining)
+                        amountError = null
+                    },
+                    selectedColor = semantic.settled,
+                )
+                if (effectiveRemaining >= 200.0) {
+                    val half = kotlin.math.round((effectiveRemaining / 2.0) * 100.0) / 100.0
+                    GlassPillChip(
+                        label = "50% (${Formatters.formatMxnCompact(half)})",
+                        selected = amountText == formatPlainDecimal(half),
+                        onClick = {
+                            amountText = formatPlainDecimal(half)
+                            amountError = null
+                        },
+                        selectedColor = semantic.settled,
+                    )
+                }
+            }
+        }
+
+        // Payment date
+        DatePickerField(
+            label = "Fecha del pago",
+            selectedMillis = paymentDateMillis,
+            onOpenPicker = { showDatePicker = true },
+            testTagName = "payment_date_field",
+        )
+
+        // Payment method selector
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Método de pago",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PaymentMethod.entries.forEach { method ->
+                    val selected = selectedMethod == method
+                    GlassPillChip(
+                        label = method.displayName,
+                        selected = selected,
+                        onClick = { selectedMethod = method },
+                        icon = paymentMethodIcon(method),
+                        selectedColor = semantic.settled,
+                        modifier = Modifier.testTag("payment_method_${method.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+
+        // Optional installment selector for MSI / parcialidades
+        if (debtWithPayments.hasInstallments) {
+            val totalMonths = debtWithPayments.debt.totalInstallments ?: 0
+            val alreadyPaid = debtWithPayments.paidInstallmentNumbers - setOfNotNull(editingPayment?.installmentNumber)
+            val selectableMonths = (1..totalMonths).filter { it !in alreadyPaid }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Asociar a mensualidad (opcional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GlassPillChip(
+                        label = "Abono libre",
+                        selected = selectedInstallment == null,
+                        onClick = { selectedInstallment = null },
+                        selectedColor = MaterialTheme.colorScheme.primary,
+                    )
+                    selectableMonths.take(12).forEach { monthNum ->
+                        val isSelected = selectedInstallment == monthNum
+                        GlassPillChip(
+                            label = "Mes $monthNum",
+                            selected = isSelected,
+                            onClick = {
+                                selectedInstallment = monthNum
+                                if (noteText.isBlank() || noteText.startsWith("Mensualidad ")) {
+                                    noteText = "Mensualidad $monthNum de $totalMonths"
+                                }
+                            },
+                            icon = if (isSelected) Icons.Rounded.Check else null,
+                            selectedColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Optional Note
+        GlassTextField(
+            value = noteText,
+            onValueChange = { noteText = it },
+            label = "Nota opcional",
+            placeholder = "Ej. Transferencia SPEI, pago quincenal...",
+            singleLine = false,
+            minLines = 1,
+            maxLines = 2,
+            fieldModifier = Modifier.testTag("payment_note_input"),
+        )
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        val saveAction: () -> Unit = {
+            val parsed = amountText.toDoubleOrNull()
+            if (parsed == null || parsed <= 0.0) {
+                amountError = "Ingresa un monto válido mayor a $0.00"
+            } else {
+                val payment = PaymentEntity(
+                    id = editingPayment?.id ?: 0L,
+                    remoteId = editingPayment?.remoteId ?: java.util.UUID.randomUUID().toString(),
+                    debtId = debtWithPayments.debt.id,
+                    amount = parsed,
+                    paymentDateMillis = paymentDateMillis,
+                    paymentMethod = selectedMethod,
+                    installmentNumber = selectedInstallment,
+                    note = noteText.trim(),
+                    createdAtMillis = editingPayment?.createdAtMillis ?: System.currentTimeMillis(),
+                )
+                onSave(payment)
+            }
+        }
+
+        val saveLabel = when {
+            isEditing && isReceivable -> "Actualizar cobro"
+            isEditing -> "Actualizar abono"
+            isReceivable -> "Guardar cobro"
+            else -> "Guardar abono"
+        }
+        val saveTint = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (backdrop != null) {
+                LiquidButton(
+                    onClick = onDismiss,
+                    backdrop = backdrop,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                ) {
+                    Text(
+                        text = "Cancelar",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                LiquidButton(
+                    onClick = saveAction,
+                    backdrop = backdrop,
+                    tint = saveTint,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(50.dp)
+                        .testTag("save_payment_button"),
+                ) {
+                    Text(
+                        text = saveLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            } else {
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                 ) {
-                    Text("Cancelar")
+                    Text("Cancelar", fontWeight = FontWeight.Medium)
                 }
                 Button(
-                    onClick = {
-                        val parsed = amountText.toDoubleOrNull()
-                        if (parsed == null || parsed <= 0.0) {
-                            amountError = "Ingresa un monto válido mayor a $0.00"
-                            return@Button
-                        }
-                        val payment = PaymentEntity(
-                            id = editingPayment?.id ?: 0L,
-                            remoteId = editingPayment?.remoteId ?: java.util.UUID.randomUUID().toString(),
-                            debtId = debtWithPayments.debt.id,
-                            amount = parsed,
-                            paymentDateMillis = paymentDateMillis,
-                            paymentMethod = selectedMethod,
-                            installmentNumber = selectedInstallment,
-                            note = noteText.trim(),
-                            createdAtMillis = editingPayment?.createdAtMillis ?: System.currentTimeMillis(),
-                        )
-                        onSave(payment)
-                    },
+                    onClick = saveAction,
                     modifier = Modifier
                         .weight(1.4f)
                         .height(50.dp)
                         .testTag("save_payment_button"),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = saveTint,
+                        contentColor = Color.White,
+                    ),
                 ) {
-                    Text(if (isEditing) "Actualizar abono" else "Guardar abono")
+                    Text(text = saveLabel, fontWeight = FontWeight.Bold)
                 }
             }
         }

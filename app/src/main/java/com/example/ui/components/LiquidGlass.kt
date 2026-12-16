@@ -34,6 +34,8 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.shapes.RoundedRectangle
 
 /**
  * Provides the live GPU-captured backdrop layer to all child Liquid Glass components.
@@ -116,83 +118,120 @@ fun LiquidGlassBackdrop(
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        // High-contrast curved iOS-26-style abstract wallpaper captured by layerBackdrop
-        // so Transparent Liquid Buttons clearly refract & magnify crisp edges behind them
+        // Rich iOS-26-style high-contrast fluid wallpaper spanning the ENTIRE screen
+        // (top, middle, and bottom) so every Liquid Glass surface & LazyScrollGlassCard
+        // visibly refracts crisp curved color boundaries as you scroll.
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop),
         ) {
-            // Base sky/deep gradient
+            val w = size.width
+            val h = size.height
+
+            // 1. Base luminous gradient
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(bgTop, bgBottom)
                 )
             )
 
-            // Smooth organic crest framing top-right & right edge without cutting through title text
+            // 2. Top-right bold cobalt/cyan crest (refracts behind Settings, LiquidBottomTabs & Hero)
             val upperCrest = Path().apply {
-                moveTo(size.width * 0.52f, -40f)
+                moveTo(w * 0.42f, -40f)
                 cubicTo(
-                    size.width * 0.42f, size.height * 0.22f,
-                    size.width * 0.62f, size.height * 0.46f,
-                    size.width + 60f, size.height * 0.42f,
+                    w * 0.30f, h * 0.16f,
+                    w * 0.56f, h * 0.34f,
+                    w + 60f, h * 0.32f,
                 )
-                lineTo(size.width + 60f, -40f)
+                lineTo(w + 60f, -40f)
                 close()
             }
             drawPath(
                 path = upperCrest,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        shape1Start.copy(alpha = if (isDark) 0.68f else 0.52f),
-                        shape1End.copy(alpha = if (isDark) 0.52f else 0.42f),
+                        shape1Start.copy(alpha = if (isDark) 0.78f else 0.76f),
+                        shape1End.copy(alpha = if (isDark) 0.64f else 0.62f),
                     ),
-                    start = Offset(size.width * 0.45f, 0f),
-                    end = Offset(size.width, size.height * 0.48f),
+                    start = Offset(w * 0.38f, 0f),
+                    end = Offset(w, h * 0.36f),
                 ),
             )
 
-            // Contrasting sweeping fluid wave across the middle (right behind filter buttons!)
-            val midWave = Path().apply {
-                moveTo(-60f, size.height * 0.36f)
+            // 3. Mid-left to right sweeping aqua ribbon (refracts behind Filters & top Debt Cards)
+            val midRibbon = Path().apply {
+                moveTo(-60f, h * 0.34f)
                 cubicTo(
-                    size.width * 0.34f, size.height * 0.30f,
-                    size.width * 0.66f, size.height * 0.56f,
-                    size.width + 60f, size.height * 0.44f,
+                    w * 0.32f, h * 0.28f,
+                    w * 0.64f, h * 0.50f,
+                    w + 60f, h * 0.42f,
                 )
-                lineTo(size.width + 60f, size.height * 0.78f)
+                lineTo(w + 60f, h * 0.64f)
                 cubicTo(
-                    size.width * 0.58f, size.height * 0.66f,
-                    size.width * 0.22f, size.height * 0.84f,
-                    -60f, size.height * 0.72f,
+                    w * 0.62f, h * 0.70f,
+                    w * 0.28f, h * 0.50f,
+                    -60f, h * 0.58f,
                 )
                 close()
             }
             drawPath(
-                path = midWave,
+                path = midRibbon,
                 brush = Brush.linearGradient(
                     colors = listOf(
+                        shape1End.copy(alpha = if (isDark) 0.66f else 0.68f),
                         shape2Start.copy(alpha = if (isDark) 0.58f else 0.62f),
-                        shape2End.copy(alpha = if (isDark) 0.48f else 0.50f),
                     ),
-                    start = Offset(0f, size.height * 0.34f),
-                    end = Offset(size.width, size.height * 0.76f),
+                    start = Offset(0f, h * 0.34f),
+                    end = Offset(w, h * 0.64f),
                 ),
             )
 
-            // Lower deep accent swell behind FAB
-            drawCircle(
-                brush = Brush.radialGradient(
+            // 4. Lower-left to bottom-right deep diagonal wave (refracts behind lower Debt Cards & FAB)
+            val lowerWave = Path().apply {
+                moveTo(-60f, h * 0.72f)
+                cubicTo(
+                    w * 0.30f, h * 0.64f,
+                    w * 0.58f, h * 0.84f,
+                    w + 60f, h * 0.68f,
+                )
+                lineTo(w + 60f, h + 60f)
+                lineTo(-60f, h + 60f)
+                close()
+            }
+            drawPath(
+                path = lowerWave,
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        shape1Start.copy(alpha = if (isDark) 0.55f else 0.45f),
-                        Color.Transparent,
+                        shape2End.copy(alpha = if (isDark) 0.68f else 0.66f),
+                        shape1Start.copy(alpha = if (isDark) 0.80f else 0.78f),
                     ),
-                    center = Offset(size.width * 0.82f, size.height * 0.90f),
-                    radius = size.width * 0.65f,
+                    start = Offset(0f, h * 0.68f),
+                    end = Offset(w, h),
                 ),
-                radius = size.width * 0.65f,
-                center = Offset(size.width * 0.82f, size.height * 0.90f),
+            )
+
+            // 5. Crisp bright highlight arc slicing the bottom-left for high-contrast glass edge refraction
+            val lowerPearlArc = Path().apply {
+                moveTo(-40f, h * 0.84f)
+                cubicTo(
+                    w * 0.24f, h * 0.76f,
+                    w * 0.48f, h * 0.90f,
+                    w * 0.72f, h + 40f,
+                )
+                lineTo(-40f, h + 40f)
+                close()
+            }
+            drawPath(
+                path = lowerPearlArc,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        if (isDark) shape1End.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.72f),
+                        if (isDark) shape2Start.copy(alpha = 0.22f) else bgTop.copy(alpha = 0.55f),
+                    ),
+                    start = Offset(0f, h * 0.78f),
+                    end = Offset(w * 0.65f, h),
+                ),
             )
         }
 
@@ -226,7 +265,7 @@ fun LiquidGlassSurface(
         selected && tintColor != null -> tintColor.copy(alpha = if (isDark) 0.55f else 0.72f)
         tintColor != null -> tintColor.copy(alpha = if (isDark) 0.14f else 0.10f)
         isDark -> Color.White.copy(alpha = 0.08f)
-        else -> Color.White.copy(alpha = 0.32f)
+        else -> Color(0xFFF1F5F9).copy(alpha = 0.22f)
     }
 
     val clickableMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -237,12 +276,19 @@ fun LiquidGlassSurface(
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { shape },
+                    highlight = {
+                        Highlight.Default.copy(
+                            alpha = if (isDark) 0.45f else 0.32f
+                        )
+                    },
                     effects = {
-                        vibrancy()
-                        blur(radius = if (selected) 4.dp.toPx() else 6.dp.toPx())
+                        if (isDark || selected) {
+                            vibrancy()
+                        }
+                        blur(radius = if (selected) 4.dp.toPx() else 8.dp.toPx())
                         lens(
                             refractionHeight = 14.dp.toPx(),
-                            refractionAmount = 28.dp.toPx(),
+                            refractionAmount = 24.dp.toPx(),
                             depthEffect = true,
                             chromaticAberration = true,
                         )
@@ -267,6 +313,61 @@ fun LiquidGlassSurface(
                     shape = shape,
                 )
                 .then(clickableMod),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Exact 1:1 port of Kyant0/AndroidLiquidGlass `LazyScrollContainerContent` card:
+ * crystal-clear squircle (`RoundedRectangle`) with pure optical `vibrancy()` + `lens(16.dp, 32.dp)`
+ * refraction and no milky blur or opaque fill.
+ */
+@Composable
+fun LazyScrollGlassCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 24.dp,
+    tintColor: Color? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val backdrop = LocalLiquidBackdrop.current
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val useRealLiquidGlass = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val squircle = RoundedRectangle(cornerRadius)
+
+    if (useRealLiquidGlass && backdrop != null) {
+        Box(
+            modifier = modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { squircle },
+                    effects = {
+                        vibrancy()
+                        lens(16f.dp.toPx(), 32f.dp.toPx())
+                    },
+                    onDrawSurface = if (tintColor != null) {
+                        { drawRect(tintColor.copy(alpha = if (isDark) 0.14f else 0.10f)) }
+                    } else {
+                        null
+                    },
+                )
+                .clip(squircle),
+            content = content,
+        )
+    } else {
+        val fallbackShape = RoundedCornerShape(cornerRadius)
+        Box(
+            modifier = modifier
+                .clip(fallbackShape)
+                .background(
+                    tintColor?.copy(alpha = 0.12f)
+                        ?: if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.35f)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.22f else 0.65f),
+                    shape = fallbackShape,
+                ),
             content = content,
         )
     }

@@ -79,6 +79,7 @@ import com.example.data.sync.CloudSyncSummary
 import com.example.util.Formatters
 import com.example.ui.components.DebtItemCard
 import com.example.ui.components.EmptyDebtsState
+import com.example.ui.components.GroupedDebtCard
 import com.example.ui.components.HeroSummaryCard
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassSurface
@@ -103,6 +104,7 @@ fun DashboardScreen(
     onSelectDirection: (DebtDirection) -> Unit,
     onSelectFilter: (DebtFilter) -> Unit,
     onDebtClick: (Long) -> Unit,
+    onGroupClick: (String) -> Unit,
     onAddDebtClick: (DebtDirection) -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -172,19 +174,14 @@ fun DashboardScreen(
                     backdrop = fabBackdrop,
                     tint = fabAccent,
                     modifier = Modifier
-                        .height(54.dp)
+                        .size(58.dp)
                         .testTag("fab_new_debt"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
+                        contentDescription = if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt),
                         tint = Color.White,
-                    )
-                    Text(
-                        text = if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             } else {
@@ -194,7 +191,7 @@ fun DashboardScreen(
                     contentColor = Color.White,
                     modifier = Modifier.testTag("fab_new_debt"),
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt)) },
+                    text = {},
                 )
             }
         },
@@ -211,99 +208,68 @@ fun DashboardScreen(
             return@Scaffold
         }
 
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .layerBackdrop(scrollContentBackdrop),
-            contentAlignment = Alignment.TopCenter,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Exact Kyant0 LiquidBottomTabs outside LazyColumn so the 78dp lens never clips at the top/sides
+            if (backdrop != null) {
+                LiquidBottomTabs(
+                    selectedTabIndex = { DebtDirection.entries.indexOf(uiState.selectedDirection) },
+                    onTabSelected = { index ->
+                        DebtDirection.entries.getOrNull(index)?.let(onSelectDirection)
+                    },
+                    backdrop = backdrop,
+                    tabsCount = DebtDirection.entries.size,
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 36.dp, vertical = 10.dp)
+                        .testTag("direction_segmented_row"),
+                ) {
+                    DebtDirection.entries.forEach { dir ->
+                        LiquidBottomTab(
+                            onClick = { onSelectDirection(dir) },
+                            modifier = Modifier.testTag("direction_tab_${dir.name.lowercase()}"),
+                        ) {
+                            val tabContentColor = LocalContentColor.current
+                            Icon(
+                                imageVector = if (dir == DebtDirection.ME_DEBEN) {
+                                    Icons.Rounded.ArrowDownward
+                                } else {
+                                    Icons.Rounded.ArrowUpward
+                                },
+                                contentDescription = null,
+                                tint = tabContentColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                text = dir.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tabContentColor,
+                            )
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .widthIn(max = 680.dp),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 8.dp,
+                    top = 6.dp,
                     bottom = 104.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // 0. Exact Kyant0 LiquidBottomTabs Direction Switcher (Yo debo vs Me deben) + Net Balance
-                item(key = "direction_switcher") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (backdrop != null) {
-                            LiquidBottomTabs(
-                                selectedTabIndex = { DebtDirection.entries.indexOf(uiState.selectedDirection) },
-                                onTabSelected = { index ->
-                                    DebtDirection.entries.getOrNull(index)?.let(onSelectDirection)
-                                },
-                                backdrop = backdrop,
-                                tabsCount = DebtDirection.entries.size,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("direction_segmented_row"),
-                            ) {
-                                DebtDirection.entries.forEach { dir ->
-                                    LiquidBottomTab(
-                                        onClick = { onSelectDirection(dir) },
-                                        modifier = Modifier.testTag("direction_tab_${dir.name.lowercase()}"),
-                                    ) {
-                                        val tabContentColor = LocalContentColor.current
-                                        Icon(
-                                            imageVector = if (dir == DebtDirection.ME_DEBEN) {
-                                                Icons.Rounded.ArrowDownward
-                                            } else {
-                                                Icons.Rounded.ArrowUpward
-                                            },
-                                            contentDescription = null,
-                                            tint = tabContentColor,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = dir.displayName,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = tabContentColor,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (uiState.totalToPay > 0.0 || uiState.totalToCollect > 0.0) {
-                            val net = uiState.netBalance
-                            val netPositive = net >= 0.0
-                            LiquidGlassSurface(
-                                shape = RoundedCornerShape(16.dp),
-                                tintColor = if (netPositive) semantic.settled else semantic.upcoming,
-                                elevation = 4.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "Balance neto (Me deben − Yo debo)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = (if (net > 0) "+" else "") + Formatters.formatMxn(net),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (netPositive) semantic.settled else semantic.overdue,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // 1. Hero Summary Card (smooth AGSL-safe fade on Yo debo <-> Me deben)
                 item(key = "hero_summary") {
@@ -386,58 +352,55 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Filter Header & Chips
+                // 4. Filter Chips
                 item(key = "filters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isReceivable) "Cuentas por cobrar" else stringResource(R.string.dashboard_all_debts_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        ) {
-                            items(DebtFilter.entries) { filter ->
-                                val selected = uiState.selectedFilter == filter
-                                val filterIcon = when (filter) {
-                                    DebtFilter.TODAS -> Icons.Rounded.GridView
-                                    DebtFilter.PERSONAS -> Icons.Rounded.Person
-                                    DebtFilter.INSTITUCIONES -> Icons.Rounded.AccountBalance
-                                    DebtFilter.LIQUIDADAS -> Icons.Rounded.CheckCircle
-                                }
-                                val accentColor = when (filter) {
-                                    DebtFilter.PERSONAS -> semantic.person
-                                    DebtFilter.INSTITUCIONES -> semantic.institution
-                                    DebtFilter.LIQUIDADAS -> semantic.settled
-                                    DebtFilter.TODAS -> if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
-                                }
-                                val fgColor by animateColorAsState(
-                                    targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onBackground,
-                                    label = "chip_fg_${filter.name}",
-                                )
-                                val iconTint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(DebtFilter.entries) { filter ->
+                            val selected = uiState.selectedFilter == filter
+                            val filterIcon = when (filter) {
+                                DebtFilter.TODAS -> Icons.Rounded.GridView
+                                DebtFilter.PERSONAS -> Icons.Rounded.Person
+                                DebtFilter.INSTITUCIONES -> Icons.Rounded.AccountBalance
+                                DebtFilter.LIQUIDADAS -> Icons.Rounded.CheckCircle
+                            }
+                            val accentColor = when (filter) {
+                                DebtFilter.PERSONAS -> semantic.person
+                                DebtFilter.INSTITUCIONES -> semantic.institution
+                                DebtFilter.LIQUIDADAS -> semantic.settled
+                                DebtFilter.TODAS -> if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
+                            }
+                            val fgColor by animateColorAsState(
+                                targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onBackground,
+                                animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                                label = "chip_fg_${filter.name}",
+                            )
+                            val iconTint by animateColorAsState(
+                                targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                                label = "chip_icon_${filter.name}",
+                            )
 
-                                if (backdrop != null) {
-                                    LiquidButton(
-                                        onClick = { onSelectFilter(filter) },
-                                        backdrop = backdrop,
-                                        modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = filterIcon,
-                                            contentDescription = null,
-                                            tint = iconTint,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = if (isReceivable && filter == DebtFilter.LIQUIDADAS) "Cobradas" else filter.label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = fgColor,
-                                        )
-                                    }
+                            if (backdrop != null) {
+                                LiquidButton(
+                                    onClick = { onSelectFilter(filter) },
+                                    backdrop = backdrop,
+                                    modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
+                                ) {
+                                    Icon(
+                                        imageVector = filterIcon,
+                                        contentDescription = null,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = if (isReceivable && filter == DebtFilter.LIQUIDADAS) "Cobradas" else filter.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = fgColor,
+                                    )
                                 }
                             }
                         }
@@ -477,15 +440,24 @@ fun DashboardScreen(
                     }
                 } else {
                     items(
-                        items = uiState.filteredDebts,
-                        key = { "debt_${it.data.debt.id}" },
-                    ) { displayItem ->
-                        DebtItemCard(
-                            item = displayItem.data,
-                            schedule = displayItem.schedule,
-                            onClick = { onDebtClick(displayItem.data.debt.id) },
-                            modifier = Modifier.animateItem(),
-                        )
+                        items = uiState.groupedDebts,
+                        key = { "group_${it.groupKey}" },
+                    ) { group ->
+                        if (group.items.size == 1) {
+                            val single = group.items.first()
+                            DebtItemCard(
+                                item = single.data,
+                                schedule = single.schedule,
+                                onClick = { onDebtClick(single.data.debt.id) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else {
+                            GroupedDebtCard(
+                                group = group,
+                                onClick = { onGroupClick(group.groupKey) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }

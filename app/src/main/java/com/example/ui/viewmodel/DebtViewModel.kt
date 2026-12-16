@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.Normalizer
 
 enum class DebtFilter(val label: String) {
     TODAS("Todas"),
@@ -45,6 +46,29 @@ data class DebtDisplayItem(
     val data: DebtWithPayments,
     val schedule: DebtScheduleInfo,
 )
+
+data class CreditorDebtGroup(
+    val groupKey: String,
+    val displayName: String,
+    val category: DebtCategory,
+    val items: List<DebtDisplayItem>,
+    val totalRemaining: Double,
+    val totalOriginal: Double,
+    val totalPaid: Double,
+    val isAllSettled: Boolean,
+    val highestUrgency: PaymentUrgency,
+) {
+    val progress: Float
+        get() = if (totalOriginal > 0.0) {
+            (totalPaid / totalOriginal).toFloat().coerceIn(0f, 1f)
+        } else if (isAllSettled) 1f else 0f
+}
+
+internal fun normalizeCreditorKey(raw: String): String {
+    val collapsed = raw.trim().replace(Regex("\\s+"), " ").lowercase()
+    val nfd = Normalizer.normalize(collapsed, Normalizer.Form.NFD)
+    return nfd.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+}
 
 data class DashboardUiState(
     val isLoading: Boolean = true,
@@ -68,6 +92,9 @@ data class DashboardUiState(
     val overdueItems: List<DebtDisplayItem> = emptyList(),
     val upcomingItems: List<DebtDisplayItem> = emptyList(),
     val filteredDebts: List<DebtDisplayItem> = emptyList(),
+    val groupedDebts: List<CreditorDebtGroup> = emptyList(),
+    val knownPeopleNames: List<String> = emptyList(),
+    val knownInstitutionNames: List<String> = emptyList(),
 ) {
     val netBalance: Double get() = totalToCollect - totalToPay
 }
@@ -173,6 +200,42 @@ class DebtViewModel(
                 .thenByDescending { it.data.debt.createdAtMillis }
         )
 
+        val grouped = filtered
+            .groupBy { "${it.data.debt.category.name}_${normalizeCreditorKey(it.data.debt.creditorName)}" }
+            .map { (key, groupItems) ->
+                val first = groupItems.first()
+                val totalOriginal = groupItems.sumOf { it.data.debt.totalAmount }
+                val totalPaid = groupItems.sumOf { it.data.totalPaid }
+                val totalRemaining = groupItems.sumOf { it.data.remainingBalance }
+                val highestUrgency = groupItems.minByOrNull { urgencyRank(it.schedule.urgency) }?.schedule?.urgency
+                    ?: PaymentUrgency.ON_TRACK
+                CreditorDebtGroup(
+                    groupKey = key,
+                    displayName = first.data.debt.creditorName.trim(),
+                    category = first.data.debt.category,
+                    items = groupItems,
+                    totalRemaining = totalRemaining,
+                    totalOriginal = totalOriginal,
+                    totalPaid = totalPaid,
+                    isAllSettled = groupItems.all { it.data.isSettled },
+                    highestUrgency = highestUrgency,
+                )
+            }
+
+        val knownPeople = allDebts
+            .filter { it.debt.category == DebtCategory.PERSONA }
+            .map { it.debt.creditorName.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { normalizeCreditorKey(it) }
+            .sortedBy { it.lowercase() }
+
+        val knownInstitutions = allDebts
+            .filter { it.debt.category == DebtCategory.INSTITUCION }
+            .map { it.debt.creditorName.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { normalizeCreditorKey(it) }
+            .sortedBy { it.lowercase() }
+
         DashboardUiState(
             isLoading = false,
             selectedDirection = direction,
@@ -195,6 +258,9 @@ class DebtViewModel(
             overdueItems = overdue,
             upcomingItems = upcoming,
             filteredDebts = filtered,
+            groupedDebts = grouped,
+            knownPeopleNames = knownPeople,
+            knownInstitutionNames = knownInstitutions,
         )
     }.stateIn(
         scope = viewModelScope,

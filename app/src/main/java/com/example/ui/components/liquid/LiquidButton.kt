@@ -1,13 +1,20 @@
 package com.example.ui.components.liquid
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -44,6 +51,23 @@ fun LiquidButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val animationScope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "liquid_btn_press_scale",
+    )
+
+    val animatedTint by animateColorAsState(
+        targetValue = if (tint.isSpecified) tint else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "liquid_btn_tint",
+    )
 
     val interactiveHighlight = remember(animationScope) {
         InteractiveHighlight(
@@ -67,7 +91,7 @@ fun LiquidButton(
                         val height = size.height
 
                         val progress = interactiveHighlight.pressProgress
-                        val scale = lerp(1f, 1f + 4f.dp.toPx() / size.height, progress)
+                        val scale = lerp(1f, 1f + 4f.dp.toPx() / size.height, progress) * pressScale
 
                         val maxOffset = size.minDimension
                         val initialDerivative = 0.05f
@@ -87,12 +111,15 @@ fun LiquidButton(
                                     (height / width).fastCoerceAtMost(1f)
                     }
                 } else {
-                    null
+                    {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    }
                 },
                 onDrawSurface = {
                     if (tint.isSpecified) {
-                        drawRect(tint, blendMode = BlendMode.Hue)
-                        drawRect(tint.copy(alpha = 0.75f))
+                        drawRect(animatedTint, blendMode = BlendMode.Hue)
+                        drawRect(animatedTint.copy(alpha = 0.75f))
                     }
                     if (surfaceColor.isSpecified) {
                         drawRect(surfaceColor)
@@ -101,7 +128,7 @@ fun LiquidButton(
             )
             .clip(Capsule())
             .clickable(
-                interactionSource = null,
+                interactionSource = interactionSource,
                 indication = if (isInteractive) null else LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick

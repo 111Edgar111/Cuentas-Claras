@@ -92,6 +92,7 @@ import com.example.data.sync.SyncReport
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.LiquidAlertDialog
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.UpdateAvailableDialog
@@ -521,89 +522,70 @@ fun SettingsScreen(
 
     // Confirm Backup Import Dialog
     pendingImport?.let { backup ->
-        AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text("Importar respaldo JSON") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Se encontraron ${backup.debtCount} deudas y ${backup.paymentCount} abonos en el archivo seleccionado."
-                    )
-                    Text(
-                        text = "Fecha de respaldo: ${Formatters.formatDateMedium(backup.payload.exportedAtMillis)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "¿Cómo deseas importar estos datos?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = {
-                            onRestoreBackup(backup, false) {
-                                pendingImport = null
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Respaldo combinado correctamente.")
-                                }
-                            }
-                        }
-                    ) {
-                        Text("Combinar")
-                    }
-                    TextButton(
-                        onClick = {
-                            onRestoreBackup(backup, true) {
-                                pendingImport = null
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Base de datos restaurada con éxito.")
-                                }
-                            }
-                        }
-                    ) {
-                        Text("Reemplazar todo", color = MaterialTheme.colorScheme.error)
+        LiquidAlertDialog(
+            title = "Importar respaldo JSON",
+            onDismiss = { pendingImport = null },
+            secondaryActionLabel = "Combinar",
+            secondaryActionTint = MaterialTheme.colorScheme.primary,
+            onSecondaryAction = {
+                onRestoreBackup(backup, false) {
+                    pendingImport = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Respaldo combinado correctamente.")
                     }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingImport = null }) {
-                    Text("Cancelar")
+            confirmLabel = "Reemplazar",
+            confirmTint = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                onRestoreBackup(backup, true) {
+                    pendingImport = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Base de datos restaurada con éxito.")
+                    }
                 }
             },
-        )
+        ) {
+            Text(
+                text = "Se encontraron ${backup.debtCount} deudas y ${backup.paymentCount} abonos en el archivo seleccionado.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "Fecha de respaldo: ${Formatters.formatDateMedium(backup.payload.exportedAtMillis)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "¿Cómo deseas importar estos datos?",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 
     if (showClearAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearAllDialog = false },
-            title = { Text("¿Borrar todos los datos?") },
-            text = {
-                Text("Esta acción eliminará todas las deudas y el historial de abonos (y propagará la eliminación a la nube si tienes sesión activa).")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearAllDialog = false
-                        onClearAllData {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Todos los datos han sido eliminados.")
-                            }
-                        }
+        LiquidAlertDialog(
+            title = "¿Borrar todos los datos?",
+            onDismiss = { showClearAllDialog = false },
+            confirmLabel = "Borrar todo",
+            confirmTint = MaterialTheme.colorScheme.error,
+            onConfirm = {
+                showClearAllDialog = false
+                onClearAllData {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Todos los datos han sido eliminados.")
                     }
-                ) {
-                    Text("Borrar todo", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearAllDialog = false }) {
-                    Text("Cancelar")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Esta acción eliminará todas las deudas y el historial de abonos (y propagará la eliminación a la nube si tienes sesión activa).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
