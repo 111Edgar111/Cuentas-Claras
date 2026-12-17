@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +45,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,9 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
+import com.example.data.local.PaymentEntity
 import com.example.ui.components.LazyScrollGlassCard
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
+import com.example.ui.components.PaymentSuccessOverlay
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.theme.debtColors
@@ -70,11 +79,15 @@ fun CreditorDetailScreen(
     direction: DebtDirection,
     onBack: () -> Unit,
     onDebtClick: (Long) -> Unit,
+    onSavePayment: (PaymentEntity) -> Unit,
     onAddDebtForCreditor: (DebtDirection, DebtCategory, String) -> Unit,
 ) {
     val semantic = MaterialTheme.debtColors
     val backdrop = LocalLiquidBackdrop.current
     val isReceivable = direction == DebtDirection.ME_DEBEN
+    var showPaymentSheet by remember { mutableStateOf(false) }
+    var celebratedAmount by remember { mutableStateOf<Double?>(null) }
+    var celebratedSettled by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars,
@@ -148,12 +161,6 @@ fun CreditorDetailScreen(
             else -> semantic.onInstitutionContainer
         }
 
-        val animatedProgress by animateFloatAsState(
-            targetValue = group.progress,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "creditor_detail_progress",
-        )
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -169,6 +176,17 @@ fun CreditorDetailScreen(
             ) {
                 // 1. Clean Summary Card
                 item(key = "creditor_hero") {
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = group.progress,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "creditor_detail_progress",
+                    )
+                    val animatedBalance by animateFloatAsState(
+                        targetValue = group.totalRemaining.toFloat(),
+                        animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                        label = "creditor_balance_counter",
+                    )
+
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(26.dp),
                         tintColor = accentColor,
@@ -192,7 +210,7 @@ fun CreditorDetailScreen(
                                     color = onAccentContainer.copy(alpha = 0.8f),
                                 )
                                 Text(
-                                    text = "${Formatters.formatMxn(group.totalRemaining)} MXN",
+                                    text = "${Formatters.formatMxn(animatedBalance.toDouble())} MXN",
                                     style = MaterialTheme.typography.displaySmall,
                                     color = onAccentContainer,
                                 )
@@ -236,7 +254,52 @@ fun CreditorDetailScreen(
                     }
                 }
 
-                // 2. Section header
+                // 2. Register Payment button (opens manual debt picker sheet)
+                val activeDebts = group.items.map { it.data }.filter { !it.isSettled }
+                if (activeDebts.isNotEmpty()) {
+                    item(key = "creditor_register_payment_cta") {
+                        val ctaLabel = if (isReceivable) "Registrar Cobro" else "Registrar Abono"
+                        if (backdrop != null) {
+                            LiquidButton(
+                                onClick = { showPaymentSheet = true },
+                                backdrop = backdrop,
+                                tint = accentColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .testTag("creditor_register_payment_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                )
+                                Text(
+                                    text = ctaLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = { showPaymentSheet = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .testTag("creditor_register_payment_button"),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(ctaLabel, style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
+
+                // 3. Section header
                 item(key = "accounts_header") {
                     Text(
                         text = if (isReceivable) "Cobros" else "Deudas",
@@ -262,6 +325,34 @@ fun CreditorDetailScreen(
             }
         }
     }
+
+    if (showPaymentSheet && group != null) {
+        val activeDebts = group.items.map { it.data }.filter { !it.isSettled }
+        val firstActive = activeDebts.firstOrNull()
+        if (firstActive != null) {
+            PaymentBottomSheet(
+                debtWithPayments = firstActive,
+                editingPayment = null,
+                preselectedInstallment = null,
+                selectableDebts = activeDebts,
+                onDismiss = { showPaymentSheet = false },
+                onSave = { payment ->
+                    val targetDebt = activeDebts.firstOrNull { it.debt.id == payment.debtId }
+                    val willSettle = targetDebt != null && (targetDebt.remainingBalance - payment.amount) <= 0.01
+                    onSavePayment(payment)
+                    showPaymentSheet = false
+                    celebratedSettled = willSettle
+                    celebratedAmount = payment.amount
+                },
+            )
+        }
+    }
+
+    PaymentSuccessOverlay(
+        amount = celebratedAmount,
+        isSettled = celebratedSettled,
+        onFinished = { celebratedAmount = null },
+    )
 }
 
 @Composable

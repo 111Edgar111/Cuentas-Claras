@@ -389,69 +389,71 @@ fun SettingsScreen(
                     }
                 }
 
-                // Section 3: In-App Update Checker
-                SettingsSectionHeader(title = "Actualizaciones")
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isCheckingUpdate) {
-                                isCheckingUpdate = true
-                                scope.launch {
-                                    val update = GitHubUpdateChecker.checkForUpdate()
-                                    isCheckingUpdate = false
-                                    if (update != null) {
-                                        foundUpdate = update
-                                    } else {
-                                        snackbarHostState.showSnackbar(
-                                            "Ya tienes la última versión (v${BuildConfig.VERSION_NAME})."
-                                        )
+                // Section 3: In-App Update Checker (GitHub distribution flavor only)
+                if (BuildConfig.ENABLE_GITHUB_UPDATER) {
+                    SettingsSectionHeader(title = "Actualizaciones")
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        elevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isCheckingUpdate) {
+                                    isCheckingUpdate = true
+                                    scope.launch {
+                                        val update = GitHubUpdateChecker.checkForUpdate()
+                                        isCheckingUpdate = false
+                                        if (update != null) {
+                                            foundUpdate = update
+                                        } else {
+                                            snackbarHostState.showSnackbar(
+                                                "Ya tienes la última versión (v${BuildConfig.VERSION_NAME})."
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            .padding(16.dp)
-                            .testTag("check_updates_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
+                                .padding(16.dp)
+                                .testTag("check_updates_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (isCheckingUpdate) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isCheckingUpdate) "Buscando actualizaciones..." else "Buscar actualizaciones",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.SystemUpdate,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
+                                Text(
+                                    text = "Versión instalada: v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isCheckingUpdate) "Buscando actualizaciones..." else "Buscar actualizaciones",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Versión instalada: v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }

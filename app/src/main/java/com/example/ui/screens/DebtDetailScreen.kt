@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,10 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -48,18 +55,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.local.DebtWithPayments
@@ -68,6 +79,7 @@ import com.example.ui.components.LiquidAlertDialog
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
+import com.example.ui.components.PaymentSuccessOverlay
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.components.paymentMethodIcon
@@ -75,6 +87,8 @@ import com.example.ui.theme.debtColors
 import com.example.util.DebtScheduleCalculator
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +107,8 @@ fun DebtDetailScreen(
     var preselectedInstallment by remember { mutableStateOf<Int?>(null) }
     var showDeleteDebtDialog by remember { mutableStateOf(false) }
     var paymentToDelete by remember { mutableStateOf<PaymentEntity?>(null) }
+    var celebratedAmount by remember { mutableStateOf<Double?>(null) }
+    var celebratedSettled by remember { mutableStateOf(false) }
 
     val backdrop = LocalLiquidBackdrop.current
     Scaffold(
@@ -201,12 +217,6 @@ fun DebtDetailScreen(
             else -> semantic.onInstitutionContainer
         }
 
-        val animatedProgress by animateFloatAsState(
-            targetValue = debtWithPayments.progress,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "detail_progress",
-        )
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -222,6 +232,17 @@ fun DebtDetailScreen(
             ) {
                 // 1. Balance Overview Card (Liquid Glass)
                 item(key = "balance_header") {
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = debtWithPayments.progress,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "detail_progress",
+                    )
+                    val animatedBalance by animateFloatAsState(
+                        targetValue = debtWithPayments.remainingBalance.toFloat(),
+                        animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                        label = "detail_balance_counter",
+                    )
+
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(26.dp),
                         tintColor = accentColor,
@@ -305,7 +326,7 @@ fun DebtDetailScreen(
                                     color = onAccentContainer.copy(alpha = 0.8f),
                                 )
                                 Text(
-                                    text = "${Formatters.formatMxn(debtWithPayments.remainingBalance)} MXN",
+                                    text = "${Formatters.formatMxn(animatedBalance.toDouble())} MXN",
                                     style = MaterialTheme.typography.displaySmall,
                                     color = onAccentContainer,
                                 )
@@ -673,18 +694,16 @@ fun DebtDetailScreen(
                         }
                     }
                 } else {
-                    items(
-                        items = debtWithPayments.sortedPayments,
-                        key = { "payment_${it.id}" },
-                    ) { payment ->
-                        PaymentHistoryRow(
-                            payment = payment,
-                            onEdit = {
+                    val paymentsList = debtWithPayments.sortedPayments
+                    item(key = "history_stack") {
+                        StackedPaymentsCarousel(
+                            payments = paymentsList,
+                            onEdit = { payment ->
                                 editingPayment = payment
                                 preselectedInstallment = null
                                 showPaymentSheet = true
                             },
-                            onDelete = { paymentToDelete = payment },
+                            onDelete = { payment -> paymentToDelete = payment },
                         )
                     }
                 }
@@ -705,13 +724,25 @@ fun DebtDetailScreen(
                 preselectedInstallment = null
             },
             onSave = { payment ->
+                val isNew = editingPayment == null
+                val willSettle = (debtWithPayments.remainingBalance - payment.amount) <= 0.01
                 onSavePayment(payment)
                 showPaymentSheet = false
                 editingPayment = null
                 preselectedInstallment = null
+                if (isNew) {
+                    celebratedSettled = willSettle
+                    celebratedAmount = payment.amount
+                }
             },
         )
     }
+
+    PaymentSuccessOverlay(
+        amount = celebratedAmount,
+        isSettled = celebratedSettled,
+        onFinished = { celebratedAmount = null },
+    )
 
     if (showDeleteDebtDialog && debtWithPayments != null) {
         LiquidAlertDialog(
@@ -774,20 +805,106 @@ private fun DetailInfoRow(label: String, value: String) {
 }
 
 @Composable
+private fun StackedPaymentsCarousel(
+    payments: List<PaymentEntity>,
+    onEdit: (PaymentEntity) -> Unit,
+    onDelete: (PaymentEntity) -> Unit,
+) {
+    if (payments.size == 1) {
+        val single = payments.first()
+        PaymentHistoryRow(
+            payment = single,
+            shape = RoundedCornerShape(22.dp),
+            showShadow = false,
+            onEdit = { onEdit(single) },
+            onDelete = { onDelete(single) },
+        )
+        return
+    }
+
+    val pagerState = rememberPagerState(pageCount = { payments.size })
+    val scope = rememberCoroutineScope()
+    val cardHeight = 84.dp
+    val peekPadding = 56.dp
+
+    VerticalPager(
+        state = pagerState,
+        pageSize = PageSize.Fixed(cardHeight),
+        beyondViewportPageCount = 2,
+        contentPadding = PaddingValues(vertical = peekPadding),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(cardHeight + peekPadding * 2),
+    ) { page ->
+        val payment = payments[page]
+        val distanceFromCurrent by remember(page) {
+            derivedStateOf { abs(pagerState.currentPage - page) }
+        }
+        val isFrontCard = distanceFromCurrent == 0
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .zIndex(10f - distanceFromCurrent)
+                .graphicsLayer {
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val absOffset = abs(pageOffset).coerceIn(0f, 2.5f)
+                    val pageHeightPx = cardHeight.toPx()
+                    val stepVisiblePx = 54.dp.toPx()
+
+                    cameraDistance = 14f * density
+                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+
+                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+
+                    alpha = when {
+                        absOffset <= 1f -> 1f - (0.36f * absOffset)
+                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        else -> 0f
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            PaymentHistoryRow(
+                payment = payment,
+                shape = RoundedCornerShape(22.dp),
+                showShadow = false,
+                useGpuBackdrop = isFrontCard,
+                onCardClick = if (!isFrontCard) {
+                    { scope.launch { pagerState.animateScrollToPage(page) } }
+                } else {
+                    null
+                },
+                actionsAlphaProvider = {
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    (1f - abs(pageOffset) * 2.2f).coerceIn(0f, 1f)
+                },
+                onEdit = { onEdit(payment) },
+                onDelete = { onDelete(payment) },
+            )
+        }
+    }
+}
+
+@Composable
 private fun PaymentHistoryRow(
     payment: PaymentEntity,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    showShadow: Boolean = true,
+    useGpuBackdrop: Boolean = true,
+    onCardClick: (() -> Unit)? = null,
+    actionsAlphaProvider: () -> Float = { 1f },
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val semantic = MaterialTheme.debtColors
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
 
-    LiquidGlassSurface(
-        shape = RoundedCornerShape(18.dp),
-        elevation = 4.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("payment_row_${payment.id}"),
-    ) {
+    val rowContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -851,9 +968,12 @@ private fun PaymentHistoryRow(
                 }
             }
 
-            Row {
+            Row(
+                modifier = Modifier.graphicsLayer { alpha = actionsAlphaProvider() },
+            ) {
                 IconButton(
                     onClick = onEdit,
+                    enabled = onCardClick == null,
                     modifier = Modifier.testTag("edit_payment_${payment.id}"),
                 ) {
                     Icon(
@@ -865,6 +985,7 @@ private fun PaymentHistoryRow(
                 }
                 IconButton(
                     onClick = onDelete,
+                    enabled = onCardClick == null,
                     modifier = Modifier.testTag("delete_payment_${payment.id}"),
                 ) {
                     Icon(
@@ -875,6 +996,43 @@ private fun PaymentHistoryRow(
                     )
                 }
             }
+        }
+    }
+
+    if (useGpuBackdrop) {
+        LiquidGlassSurface(
+            shape = shape,
+            elevation = 4.dp,
+            showShadow = showShadow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
+                    shape = shape,
+                )
+                .testTag("payment_row_${payment.id}"),
+        ) {
+            rowContent()
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    if (isDark) Color(0xFF0F172A).copy(alpha = 0.56f)
+                    else Color(0xFFE2E8F0).copy(alpha = 0.58f)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
+                    shape = shape,
+                )
+                .then(if (onCardClick != null) Modifier.clickable(onClick = onCardClick) else Modifier)
+                .testTag("payment_row_${payment.id}"),
+        ) {
+            rowContent()
         }
     }
 }

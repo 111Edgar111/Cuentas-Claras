@@ -112,10 +112,6 @@ fun DashboardScreen(
     val isReceivable = uiState.selectedDirection == DebtDirection.ME_DEBEN
 
     val backdrop = LocalLiquidBackdrop.current
-    val scrollContentBackdrop = rememberLayerBackdrop()
-    val fabBackdrop = if (backdrop != null) {
-        rememberCombinedBackdrop(backdrop, scrollContentBackdrop)
-    } else null
     val isLightTheme = MaterialTheme.colorScheme.background.red > 0.5f
     val glassSurfaceColor = if (isLightTheme) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f)
 
@@ -168,10 +164,10 @@ fun DashboardScreen(
         },
         floatingActionButton = {
             val fabAccent = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
-            if (fabBackdrop != null) {
+            if (backdrop != null) {
                 LiquidButton(
                     onClick = { onAddDebtClick(uiState.selectedDirection) },
-                    backdrop = fabBackdrop,
+                    backdrop = backdrop,
                     tint = fabAccent,
                     modifier = Modifier
                         .size(58.dp)
@@ -211,8 +207,7 @@ fun DashboardScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .layerBackdrop(scrollContentBackdrop),
+                .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Exact Kyant0 LiquidBottomTabs outside LazyColumn so the 78dp lens never clips at the top/sides

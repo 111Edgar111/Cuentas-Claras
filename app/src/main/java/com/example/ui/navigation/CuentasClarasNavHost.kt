@@ -30,6 +30,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import android.net.Uri
+import com.example.BuildConfig
 import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.update.AppUpdateInfo
@@ -78,7 +79,9 @@ fun CuentasClarasNavHost(
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     LaunchedEffect(Unit) {
-        availableUpdate = GitHubUpdateChecker.checkForUpdate()
+        if (BuildConfig.ENABLE_GITHUB_UPDATER) {
+            availableUpdate = GitHubUpdateChecker.checkForUpdate()
+        }
     }
 
     LaunchedEffect(sessionStatus) {
@@ -185,6 +188,9 @@ fun CuentasClarasNavHost(
                 onBack = { navController.popBackStack() },
                 onDebtClick = { debtId ->
                     navController.navigate(Routes.debtDetail(debtId))
+                },
+                onSavePayment = { payment ->
+                    viewModel.savePayment(payment)
                 },
                 onAddDebtForCreditor = { dir, cat, name ->
                     navController.navigate(Routes.debtAdd(dir, cat, name))

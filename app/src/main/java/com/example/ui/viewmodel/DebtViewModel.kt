@@ -109,19 +109,19 @@ class DebtViewModel(
 
     val authSessionStatus: StateFlow<SessionStatus> = sdkClient.sessionStatus
 
-    private val _devBypassAuth = MutableStateFlow(false)
+    private val _devBypassAuth = MutableStateFlow(BuildConfig.DEV_BYPASS_AUTH)
     val devBypassAuth: StateFlow<Boolean> = _devBypassAuth
 
     fun enterDevMode() {
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BYPASS_AUTH) {
             _devBypassAuth.value = true
         }
     }
 
     fun currentUserEmail(): String? = sdkClient.currentUserEmail()
-        ?: if (BuildConfig.DEBUG && _devBypassAuth.value) "Modo desarrollo (local)" else null
+        ?: if (BuildConfig.DEV_BYPASS_AUTH && _devBypassAuth.value) "Modo desarrollo (local)" else null
     fun currentUserDisplayName(): String? = sdkClient.currentUserDisplayName()
-        ?: if (BuildConfig.DEBUG && _devBypassAuth.value) "Desarrollador" else null
+        ?: if (BuildConfig.DEV_BYPASS_AUTH && _devBypassAuth.value) "Desarrollador" else null
 
     private val _selectedDirection = MutableStateFlow(DebtDirection.YO_DEBO)
     private val _selectedFilter = MutableStateFlow(DebtFilter.TODAS)

@@ -36,6 +36,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.RoundedRectangle
 
 /**
@@ -247,6 +248,8 @@ fun LiquidGlassSurface(
     tintColor: Color? = null,
     selected: Boolean = false,
     elevation: Dp = 6.dp,
+    showShadow: Boolean = false,
+    useBlur: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -274,15 +277,22 @@ fun LiquidGlassSurface(
                             alpha = if (isDark) 0.45f else 0.32f
                         )
                     },
+                    shadow = if (showShadow) {
+                        { Shadow.Default }
+                    } else {
+                        null
+                    },
                     effects = {
                         if (isDark || selected) {
                             vibrancy()
                         }
-                        blur(radius = if (selected) 4.dp.toPx() else 6.dp.toPx())
+                        if (useBlur) {
+                            blur(radius = 6.dp.toPx())
+                        }
                         lens(
                             refractionHeight = 14.dp.toPx(),
                             refractionAmount = 22.dp.toPx(),
-                            depthEffect = true,
+                            depthEffect = false,
                             chromaticAberration = false,
                         )
                     },
@@ -334,6 +344,7 @@ fun LazyScrollGlassCard(
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { squircle },
+                    shadow = null,
                     effects = {
                         vibrancy()
                         lens(16f.dp.toPx(), 32f.dp.toPx())

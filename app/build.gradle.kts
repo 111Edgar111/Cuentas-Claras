@@ -1,4 +1,21 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
+
+val keystoreProps = mutableMapOf<String, String>().apply {
+  val propsFile = rootProject.file("keystore.properties")
+  if (propsFile.exists()) {
+    propsFile.readLines().forEach { raw ->
+      val line = raw.trim()
+      if (line.isNotEmpty() && !line.startsWith("#") && '=' in line) {
+        val idx = line.indexOf('=')
+        put(line.substring(0, idx).trim(), line.substring(idx + 1).trim())
+      }
+    }
+  }
+}
+fun signingValue(envKey: String): String? =
+  System.getenv(envKey)?.takeIf { it.isNotBlank() }
+    ?: keystoreProps[envKey]?.takeIf { it.isNotBlank() }
 
 plugins {
   alias(libs.plugins.android.application)
@@ -17,8 +34,8 @@ android {
     applicationId = "com.aistudio.cuentasclaras.mxqrvz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.2.1"
+    versionCode = 5
+    versionName = "1.2.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -27,11 +44,11 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      val keystorePath = signingValue("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storePassword = signingValue("STORE_PASSWORD")
+      keyAlias = signingValue("KEY_ALIAS") ?: "upload"
+      keyPassword = signingValue("KEY_PASSWORD")
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -41,19 +58,46 @@ android {
     }
   }
 
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("github") {
+      dimension = "distribution"
+      buildConfigField("boolean", "ENABLE_GITHUB_UPDATER", "true")
+    }
+    create("playstore") {
+      dimension = "distribution"
+      buildConfigField("boolean", "ENABLE_GITHUB_UPDATER", "false")
+    }
+  }
+
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      buildConfigField("boolean", "DEV_BYPASS_AUTH", "false")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-dev"
+      buildConfigField("boolean", "DEV_BYPASS_AUTH", "true")
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+    create("dev") {
+      initWith(getByName("release"))
+      isDebuggable = false
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-dev"
+      buildConfigField("boolean", "DEV_BYPASS_AUTH", "true")
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("release", "debug")
+    }
+  }
+  sourceSets {
+    getByName("dev") {
+      res.srcDir("src/debug/res")
     }
   }
   compileOptions {

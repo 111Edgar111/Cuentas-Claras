@@ -1,6 +1,17 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -28,14 +40,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.liquid.LiquidButton
+import com.example.ui.theme.debtColors
+import com.example.util.Formatters
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * In-window Liquid Glass Alert Dialog that shares the root LayerBackdrop
@@ -301,6 +327,176 @@ fun LiquidBottomSheetOverlay(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     content = content,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Brief, non-blocking Liquid Glass celebration overlay when a payment is saved:
+ * - Animated SVG-like checkmark stroke drawn in Canvas
+ * - Expanding translucent ripple ring + subtle geometric confetti burst
+ * - Haptic feedback, auto-dismisses smoothly after ~1.15s
+ */
+@Composable
+fun PaymentSuccessOverlay(
+    amount: Double?,
+    isSettled: Boolean,
+    onFinished: () -> Unit,
+) {
+    val visible = amount != null
+    val semantic = MaterialTheme.debtColors
+    val haptic = LocalHapticFeedback.current
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+
+    val checkProgress = remember { Animatable(0f) }
+    val burstProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(amount) {
+        if (amount != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            checkProgress.snapTo(0f)
+            burstProgress.snapTo(0f)
+            launch {
+                checkProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                burstProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = if (isSettled) 1600 else 1300, easing = FastOutSlowInEasing),
+                )
+            }
+            delay(if (isSettled) 2600L else 2200L)
+            onFinished()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(220)) + scaleIn(
+            initialScale = 0.78f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        ),
+        exit = fadeOut(tween(400)) + scaleOut(targetScale = 0.92f, animationSpec = tween(400)),
+    ) {
+        val displayAmount = amount ?: 0.0
+        val accent = semantic.settled
+        val particleColors = listOf(
+            accent,
+            Color(0xFF38BDF8),
+            Color(0xFF3B82F6),
+            Color(0xFF2DD4BF),
+            Color(0xFFA78BFA),
+        )
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Expanding ripple ring & subtle radial particles behind the glass badge
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val p = burstProgress.value
+                val ringAlpha = (1f - p).coerceIn(0f, 1f) * 0.45f
+                val maxRadius = if (isSettled) 180.dp.toPx() else 125.dp.toPx()
+
+                drawCircle(
+                    color = accent.copy(alpha = ringAlpha),
+                    radius = 44.dp.toPx() + maxRadius * p,
+                    center = center,
+                    style = Stroke(width = (3.dp.toPx() * (1f - p * 0.6f)).coerceAtLeast(1f)),
+                )
+
+                val particleCount = if (isSettled) 18 else 10
+                val particleAlpha = (1f - p * 0.95f).coerceIn(0f, 1f)
+                for (i in 0 until particleCount) {
+                    val angle = (2.0 * PI * i / particleCount) - PI / 2.0
+                    val dist = 54.dp.toPx() + (maxRadius * (0.65f + (i % 3) * 0.16f)) * p
+                    val px = center.x + (cos(angle) * dist).toFloat()
+                    val py = center.y + (sin(angle) * dist).toFloat()
+                    val dotRadius = ((if (isSettled) 5.dp else 3.5.dp).toPx()) * (1f - p * 0.5f)
+                    drawCircle(
+                        color = particleColors[i % particleColors.size].copy(alpha = particleAlpha),
+                        radius = dotRadius,
+                        center = Offset(px, py),
+                    )
+                }
+            }
+
+            // Central Liquid Glass badge with animated checkmark stroke + amount
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(30.dp),
+                tintColor = accent,
+                elevation = 12.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .background(
+                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.62f)
+                            else Color(0xFFF8FAFC).copy(alpha = 0.72f)
+                        )
+                        .padding(horizontal = 32.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.size(32.dp)) {
+                            val t = checkProgress.value
+                            val p1 = Offset(size.width * 0.18f, size.height * 0.52f)
+                            val p2 = Offset(size.width * 0.42f, size.height * 0.76f)
+                            val p3 = Offset(size.width * 0.84f, size.height * 0.26f)
+                            val strokeWidth = 3.5.dp.toPx()
+
+                            val firstSeg = (t / 0.45f).coerceIn(0f, 1f)
+                            if (firstSeg > 0f) {
+                                val mid = Offset(
+                                    p1.x + (p2.x - p1.x) * firstSeg,
+                                    p1.y + (p2.y - p1.y) * firstSeg,
+                                )
+                                drawLine(
+                                    color = accent,
+                                    start = p1,
+                                    end = mid,
+                                    strokeWidth = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            if (t > 0.45f) {
+                                val secondSeg = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                                val end = Offset(
+                                    p2.x + (p3.x - p2.x) * secondSeg,
+                                    p2.y + (p3.y - p2.y) * secondSeg,
+                                )
+                                drawLine(
+                                    color = accent,
+                                    start = p2,
+                                    end = end,
+                                    strokeWidth = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = Formatters.formatMxn(displayAmount),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                    )
+                }
             }
         }
     }

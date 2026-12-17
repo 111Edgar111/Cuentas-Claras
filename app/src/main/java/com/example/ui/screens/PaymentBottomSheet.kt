@@ -56,68 +56,97 @@ fun PaymentBottomSheet(
     preselectedInstallment: Int?,
     onDismiss: () -> Unit,
     onSave: (PaymentEntity) -> Unit,
+    selectableDebts: List<DebtWithPayments> = emptyList(),
 ) {
     val semantic = MaterialTheme.debtColors
     val backdrop = LocalLiquidBackdrop.current
     val isEditing = editingPayment != null
-    val isReceivable = debtWithPayments.debt.direction == DebtDirection.ME_DEBEN
+
+    val hasDebtSelector = !isEditing && selectableDebts.size > 1
+    var selectedDebtId by remember(debtWithPayments.debt.id, selectableDebts) {
+        mutableLongStateOf(debtWithPayments.debt.id)
+    }
+    val activeDebt = if (hasDebtSelector) {
+        selectableDebts.firstOrNull { it.debt.id == selectedDebtId } ?: debtWithPayments
+    } else {
+        debtWithPayments
+    }
+    val isReceivable = activeDebt.debt.direction == DebtDirection.ME_DEBEN
 
     val initialAmount = when {
         editingPayment != null -> formatPlainDecimal(editingPayment.amount)
-        preselectedInstallment != null -> formatPlainDecimal(debtWithPayments.suggestedInstallmentAmount)
-        debtWithPayments.hasInstallments && debtWithPayments.suggestedInstallmentAmount > 0 ->
-            formatPlainDecimal(debtWithPayments.suggestedInstallmentAmount)
+        preselectedInstallment != null -> formatPlainDecimal(activeDebt.suggestedInstallmentAmount)
+        activeDebt.hasInstallments && activeDebt.suggestedInstallmentAmount > 0 ->
+            formatPlainDecimal(activeDebt.suggestedInstallmentAmount)
         else -> ""
     }
 
-    var amountText by remember(editingPayment, preselectedInstallment) { mutableStateOf(initialAmount) }
+    var amountText by remember(activeDebt.debt.id, editingPayment, preselectedInstallment) { mutableStateOf(initialAmount) }
     var paymentDateMillis by remember(editingPayment) {
         mutableLongStateOf(editingPayment?.paymentDateMillis ?: System.currentTimeMillis())
     }
     var selectedMethod by remember(editingPayment) {
         mutableStateOf(editingPayment?.paymentMethod ?: PaymentMethod.TRANSFERENCIA)
     }
-    var selectedInstallment by remember(editingPayment, preselectedInstallment) {
+    var selectedInstallment by remember(activeDebt.debt.id, editingPayment, preselectedInstallment) {
         mutableStateOf(
             editingPayment?.installmentNumber
                 ?: preselectedInstallment
-                ?: if (debtWithPayments.hasInstallments) debtWithPayments.nextUnpaidInstallment else null
+                ?: if (activeDebt.hasInstallments) activeDebt.nextUnpaidInstallment else null
         )
     }
-    var noteText by remember(editingPayment, preselectedInstallment) {
+    var noteText by remember(activeDebt.debt.id, editingPayment, preselectedInstallment) {
         mutableStateOf(
-            editingPayment?.note ?: if (preselectedInstallment != null && debtWithPayments.debt.totalInstallments != null) {
-                "Mensualidad $preselectedInstallment de ${debtWithPayments.debt.totalInstallments}"
+            editingPayment?.note ?: if (preselectedInstallment != null && activeDebt.debt.totalInstallments != null) {
+                "Mensualidad $preselectedInstallment de ${activeDebt.debt.totalInstallments}"
             } else ""
         )
     }
-    var amountError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember(activeDebt.debt.id) { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val effectiveRemaining = if (editingPayment != null) {
-        debtWithPayments.remainingBalance + editingPayment.amount
+        activeDebt.remainingBalance + editingPayment.amount
     } else {
-        debtWithPayments.remainingBalance
+        activeDebt.remainingBalance
     }
 
     LiquidBottomSheetOverlay(onDismiss = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = when {
-                    isEditing && isReceivable -> "Editar cobro"
-                    isEditing -> "Editar abono"
-                    isReceivable -> "Registrar cobro"
-                    else -> "Registrar abono"
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "${debtWithPayments.debt.creditorName} · ${if (isReceivable) "Por cobrar" else "Pendiente"}: ${Formatters.formatMxn(debtWithPayments.remainingBalance)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Text(
+            text = when {
+                isEditing && isReceivable -> "Editar cobro"
+                isEditing -> "Editar abono"
+                isReceivable -> "Registrar cobro"
+                else -> "Registrar abono"
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        // Manual debt selector when paying from a person with multiple active debts
+        if (hasDebtSelector) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                selectableDebts.forEach { option ->
+                    val optionLabel = option.debt.title.ifBlank {
+                        option.debt.institutionType?.displayName ?: "Préstamo"
+                    }
+                    val isSelected = option.debt.id == activeDebt.debt.id
+                    GlassPillChip(
+                        label = optionLabel,
+                        selected = isSelected,
+                        onClick = { selectedDebtId = option.debt.id },
+                        icon = if (isSelected) Icons.Rounded.Check else null,
+                        selectedColor = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("select_debt_chip_${option.debt.id}"),
+                    )
+                }
+            }
         }
 
         // Amount input
@@ -130,7 +159,7 @@ fun PaymentBottomSheet(
                     amountError = null
                 }
             },
-            label = if (isReceivable) "Monto cobrado (MXN)" else "Monto abonado (MXN)",
+            label = "Monto",
             placeholder = "0.00",
             prefixText = "$",
             suffixText = "MXN",
@@ -148,10 +177,10 @@ fun PaymentBottomSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (debtWithPayments.hasInstallments && debtWithPayments.suggestedInstallmentAmount > 0.0) {
-                    val monthly = debtWithPayments.suggestedInstallmentAmount
+                if (activeDebt.hasInstallments && activeDebt.suggestedInstallmentAmount > 0.0) {
+                    val monthly = activeDebt.suggestedInstallmentAmount
                     GlassPillChip(
-                        label = "Mensualidad (${Formatters.formatMxnCompact(monthly)})",
+                        label = "Mensualidad",
                         selected = amountText == formatPlainDecimal(monthly),
                         onClick = {
                             amountText = formatPlainDecimal(monthly)
@@ -161,7 +190,7 @@ fun PaymentBottomSheet(
                     )
                 }
                 GlassPillChip(
-                    label = "Liquidar (${Formatters.formatMxnCompact(effectiveRemaining)})",
+                    label = "Liquidar",
                     selected = amountText == formatPlainDecimal(effectiveRemaining),
                     onClick = {
                         amountText = formatPlainDecimal(effectiveRemaining)
@@ -172,7 +201,7 @@ fun PaymentBottomSheet(
                 if (effectiveRemaining >= 200.0) {
                     val half = kotlin.math.round((effectiveRemaining / 2.0) * 100.0) / 100.0
                     GlassPillChip(
-                        label = "50% (${Formatters.formatMxnCompact(half)})",
+                        label = "50%",
                         selected = amountText == formatPlainDecimal(half),
                         onClick = {
                             amountText = formatPlainDecimal(half)
@@ -186,7 +215,7 @@ fun PaymentBottomSheet(
 
         // Payment date
         DatePickerField(
-            label = "Fecha del pago",
+            label = "Fecha",
             selectedMillis = paymentDateMillis,
             onOpenPicker = { showDatePicker = true },
             testTagName = "payment_date_field",
@@ -195,7 +224,7 @@ fun PaymentBottomSheet(
         // Payment method selector
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "Método de pago",
+                text = "Método",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,9 +251,9 @@ fun PaymentBottomSheet(
         }
 
         // Optional installment selector for MSI / parcialidades
-        if (debtWithPayments.hasInstallments) {
-            val totalMonths = debtWithPayments.debt.totalInstallments ?: 0
-            val alreadyPaid = debtWithPayments.paidInstallmentNumbers - setOfNotNull(editingPayment?.installmentNumber)
+        if (activeDebt.hasInstallments) {
+            val totalMonths = activeDebt.debt.totalInstallments ?: 0
+            val alreadyPaid = activeDebt.paidInstallmentNumbers - setOfNotNull(editingPayment?.installmentNumber)
             val selectableMonths = (1..totalMonths).filter { it !in alreadyPaid }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -270,8 +299,8 @@ fun PaymentBottomSheet(
         GlassTextField(
             value = noteText,
             onValueChange = { noteText = it },
-            label = "Nota opcional",
-            placeholder = "Ej. Transferencia SPEI, pago quincenal...",
+            label = "Nota",
+            placeholder = "",
             singleLine = false,
             minLines = 1,
             maxLines = 2,
@@ -288,7 +317,7 @@ fun PaymentBottomSheet(
                 val payment = PaymentEntity(
                     id = editingPayment?.id ?: 0L,
                     remoteId = editingPayment?.remoteId ?: java.util.UUID.randomUUID().toString(),
-                    debtId = debtWithPayments.debt.id,
+                    debtId = activeDebt.debt.id,
                     amount = parsed,
                     paymentDateMillis = paymentDateMillis,
                     paymentMethod = selectedMethod,
@@ -300,12 +329,7 @@ fun PaymentBottomSheet(
             }
         }
 
-        val saveLabel = when {
-            isEditing && isReceivable -> "Actualizar cobro"
-            isEditing -> "Actualizar abono"
-            isReceivable -> "Guardar cobro"
-            else -> "Guardar abono"
-        }
+        val saveLabel = if (isEditing) "Actualizar" else "Guardar"
         val saveTint = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
 
         Row(
@@ -334,7 +358,7 @@ fun PaymentBottomSheet(
                     backdrop = backdrop,
                     tint = saveTint,
                     modifier = Modifier
-                        .weight(1.4f)
+                        .weight(1f)
                         .height(50.dp)
                         .testTag("save_payment_button"),
                 ) {
@@ -359,7 +383,7 @@ fun PaymentBottomSheet(
                 Button(
                     onClick = saveAction,
                     modifier = Modifier
-                        .weight(1.4f)
+                        .weight(1f)
                         .height(50.dp)
                         .testTag("save_payment_button"),
                     shape = CircleShape,
