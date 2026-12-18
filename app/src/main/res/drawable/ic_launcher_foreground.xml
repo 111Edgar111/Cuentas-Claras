@@ -1,8 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_cuentas_claras_fg_1797271484742"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back translucent glass card (tilted gently for 2027 layered depth) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-9"
+        android:translateX="-3"
+        android:translateY="-4">
+        <path
+            android:pathData="M35,34 L73,34 Q81,34 81,42 L81,68 Q81,76 73,76 L35,76 Q27,76 27,68 L27,42 Q27,34 35,34 Z"
+            android:fillColor="#38FFFFFF"
+            android:strokeWidth="1.2"
+            android:strokeColor="#66FFFFFF" />
+    </group>
+
+    <!-- Front luminous frosted-glass card (safe zone centered 28..80) -->
+    <path
+        android:pathData="M36,36 L72,36 Q80,36 80,44 L80,68 Q80,76 72,76 L36,76 Q28,76 28,68 L28,44 Q28,36 36,36 Z"
+        android:strokeWidth="1.4"
+        android:strokeColor="#E6FFFFFF">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="36"
+                android:endX="80"
+                android:endY="76">
+                <item android:offset="0.0" android:color="#FAFFFFFF" />
+                <item android:offset="1.0" android:color="#D9E0F2FE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Minimalist top specular glass sheen -->
+    <path
+        android:pathData="M36,37.5 L72,37.5 Q78,37.5 78.5,43.5 L78.5,46 Q54,49 29.5,46 L29.5,43.5 Q30,37.5 36,37.5 Z"
+        android:fillColor="#4DFFFFFF" />
+
+    <!-- Bold geometric clarity checkmark (Cuentas Claras emblem) -->
+    <path
+        android:pathData="M43.5,56.5 L51,64 L65.5,48.5"
+        android:fillColor="#00000000"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="43"
+                android:startY="64"
+                android:endX="66"
+                android:endY="48">
+                <item android:offset="0.0" android:color="#FF1D4ED8" />
+                <item android:offset="0.55" android:color="#FF0284C7" />
+                <item android:offset="1.0" android:color="#FF10B981" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

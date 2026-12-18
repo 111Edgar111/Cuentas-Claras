@@ -16,22 +16,59 @@ import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Official Supabase Android/Kotlin SDK client (io.github.jan-tennert.supabase).
  * Powered by Auth (Google IDToken via Credential Manager) + Postgrest + Realtime.
+ * Initialized asynchronously on Dispatchers.IO so cold start never blocks the main UI thread.
  */
 class SupabaseSdkClient {
 
-    val client: SupabaseClient? by lazy {
-        if (!SupabaseConfig.isConfigured) return@lazy null
-        createSupabaseClient(
+    private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var initializedClient: SupabaseClient? = null
+
+    private val _sessionStatus = MutableStateFlow<SessionStatus>(
+        if (SupabaseConfig.isConfigured) SessionStatus.Initializing
+        else SessionStatus.NotAuthenticated(isSignOut = false)
+    )
+    val sessionStatus: StateFlow<SessionStatus> = _sessionStatus.asStateFlow()
+
+    init {
+        if (SupabaseConfig.isConfigured) {
+            initScope.launch {
+                val created = runCatching { getOrCreateClient() }.getOrNull()
+                if (created != null) {
+                    created.auth.sessionStatus.collect { status ->
+                        _sessionStatus.value = status
+                    }
+                } else {
+                    _sessionStatus.value = SessionStatus.NotAuthenticated(isSignOut = false)
+                }
+            }
+        }
+    }
+
+    val client: SupabaseClient?
+        get() = getOrCreateClient()
+
+    @Synchronized
+    private fun getOrCreateClient(): SupabaseClient? {
+        initializedClient?.let { return it }
+        if (!SupabaseConfig.isConfigured) return null
+        return createSupabaseClient(
             supabaseUrl = SupabaseConfig.rawUrl,
             supabaseKey = SupabaseConfig.anonKey,
         ) {
@@ -39,19 +76,15 @@ class SupabaseSdkClient {
             install(Auth)
             install(Postgrest)
             install(Realtime)
-        }
+        }.also { initializedClient = it }
     }
 
-    val sessionStatus: StateFlow<SessionStatus>
-        get() = client?.auth?.sessionStatus
-            ?: MutableStateFlow(SessionStatus.NotAuthenticated(isSignOut = false))
+    fun currentUserId(): String? = initializedClient?.auth?.currentUserOrNull()?.id
 
-    fun currentUserId(): String? = client?.auth?.currentUserOrNull()?.id
-
-    fun currentUserEmail(): String? = client?.auth?.currentUserOrNull()?.email
+    fun currentUserEmail(): String? = initializedClient?.auth?.currentUserOrNull()?.email
 
     fun currentUserDisplayName(): String? {
-        val meta = client?.auth?.currentUserOrNull()?.userMetadata ?: return null
+        val meta = initializedClient?.auth?.currentUserOrNull()?.userMetadata ?: return null
         return meta["full_name"]?.jsonPrimitive?.contentOrNull
             ?: meta["name"]?.jsonPrimitive?.contentOrNull
     }

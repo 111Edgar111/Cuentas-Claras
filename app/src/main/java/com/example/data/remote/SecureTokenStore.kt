@@ -31,14 +31,21 @@ data class SupabaseSession(
  * Tokens are never persisted in plaintext.
  */
 class SecureTokenStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(
-        PREFS_NAME,
-        Context.MODE_PRIVATE,
-    )
-    private val moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
-    private val adapter = moshi.adapter(SupabaseSession::class.java)
+    private val appContext = context.applicationContext
+    private val prefs by lazy {
+        appContext.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+    }
+    private val moshi by lazy {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+    }
+    private val adapter by lazy {
+        moshi.adapter(SupabaseSession::class.java)
+    }
 
     fun loadSession(): SupabaseSession? {
         val blob = prefs.getString(KEY_SESSION_BLOB, null) ?: return null

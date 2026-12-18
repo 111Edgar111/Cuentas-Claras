@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,9 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.data.local.DebtCategory
 import com.example.data.local.DebtDirection
 import com.example.data.local.PaymentEntity
@@ -71,6 +77,8 @@ import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.ui.viewmodel.DebtDisplayItem
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -309,15 +317,11 @@ fun CreditorDetailScreen(
                     )
                 }
 
-                // 3. Individual accounts (concept as title, no repeated person name)
-                items(
-                    items = group.items,
-                    key = { "creditor_debt_${it.data.debt.id}" },
-                ) { displayItem ->
-                    CreditorSubDebtCard(
-                        displayItem = displayItem,
-                        onClick = { onDebtClick(displayItem.data.debt.id) },
-                        modifier = Modifier.animateItem(),
+                // 4. Individual accounts in 3D vertical Coverflow stack
+                item(key = "creditor_debts_stack") {
+                    StackedCreditorDebtsCarousel(
+                        items = group.items,
+                        onDebtClick = onDebtClick,
                     )
                 }
 
@@ -356,12 +360,89 @@ fun CreditorDetailScreen(
 }
 
 @Composable
+private fun StackedCreditorDebtsCarousel(
+    items: List<DebtDisplayItem>,
+    onDebtClick: (Long) -> Unit,
+) {
+    if (items.isEmpty()) return
+    if (items.size == 1) {
+        val single = items.first()
+        CreditorSubDebtCard(
+            displayItem = single,
+            onClick = { onDebtClick(single.data.debt.id) },
+        )
+        return
+    }
+
+    val pagerState = rememberPagerState(pageCount = { items.size })
+    val scope = rememberCoroutineScope()
+    val cardHeight = 94.dp
+    val peekPadding = 62.dp
+
+    VerticalPager(
+        state = pagerState,
+        pageSize = PageSize.Fixed(cardHeight),
+        beyondViewportPageCount = 2,
+        contentPadding = PaddingValues(vertical = peekPadding),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(cardHeight + peekPadding * 2),
+    ) { page ->
+        val displayItem = items[page]
+        val distanceFromCurrent by remember(page) {
+            derivedStateOf { abs(pagerState.currentPage - page) }
+        }
+        val isFrontCard = distanceFromCurrent == 0
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .zIndex(10f - distanceFromCurrent)
+                .graphicsLayer {
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val absOffset = abs(pageOffset).coerceIn(0f, 2.5f)
+                    val pageHeightPx = cardHeight.toPx()
+                    val stepVisiblePx = 60.dp.toPx()
+
+                    cameraDistance = 14f * density
+                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+
+                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+
+                    alpha = when {
+                        absOffset <= 1f -> 1f - (0.36f * absOffset)
+                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        else -> 0f
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            CreditorSubDebtCard(
+                displayItem = displayItem,
+                useGpuBackdrop = isFrontCard,
+                onClick = if (isFrontCard) {
+                    { onDebtClick(displayItem.data.debt.id) }
+                } else {
+                    { scope.launch { pagerState.animateScrollToPage(page) } }
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun CreditorSubDebtCard(
     displayItem: DebtDisplayItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    useGpuBackdrop: Boolean = true,
 ) {
     val semantic = MaterialTheme.debtColors
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val item = displayItem.data
     val debt = item.debt
     val schedule = displayItem.schedule
@@ -392,22 +473,21 @@ private fun CreditorSubDebtCard(
         label = "sub_debt_press_${debt.id}",
     )
 
-    LazyScrollGlassCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .testTag("debt_card_${debt.id}"),
-        cornerRadius = 24.dp,
-        tintColor = if (schedule.urgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
-    ) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
+        .testTag("debt_card_${debt.id}")
+
+    val cardContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -543,6 +623,36 @@ private fun CreditorSubDebtCard(
                     )
                 }
             }
+        }
+    }
+
+    if (useGpuBackdrop) {
+        LazyScrollGlassCard(
+            modifier = cardModifier.border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
+                shape = cardShape,
+            ),
+            cornerRadius = 24.dp,
+            tintColor = if (schedule.urgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
+        ) {
+            cardContent()
+        }
+    } else {
+        Box(
+            modifier = cardModifier
+                .clip(cardShape)
+                .background(
+                    if (isDark) Color(0xFF0F172A).copy(alpha = 0.56f)
+                    else Color(0xFFE2E8F0).copy(alpha = 0.58f)
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
+                    shape = cardShape,
+                ),
+        ) {
+            cardContent()
         }
     }
 }

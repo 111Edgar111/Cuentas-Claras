@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
@@ -45,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -58,11 +63,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -86,6 +97,7 @@ import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.OverdueAlertBanner
 import com.example.ui.components.UpcomingPaymentCard
+import com.example.ui.components.paymentMethodIcon
 import com.example.ui.components.liquid.LiquidBottomTab
 import com.example.ui.components.liquid.LiquidBottomTabs
 import com.example.ui.components.liquid.LiquidButton
@@ -93,8 +105,12 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.theme.debtColors
+import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.DebtFilter
+import com.example.ui.viewmodel.RecentActivityItem
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,10 +213,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+            )
             return@Scaffold
         }
 
@@ -347,62 +360,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Filter Chips
-                item(key = "filters") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        items(DebtFilter.entries) { filter ->
-                            val selected = uiState.selectedFilter == filter
-                            val filterIcon = when (filter) {
-                                DebtFilter.TODAS -> Icons.Rounded.GridView
-                                DebtFilter.PERSONAS -> Icons.Rounded.Person
-                                DebtFilter.INSTITUCIONES -> Icons.Rounded.AccountBalance
-                                DebtFilter.LIQUIDADAS -> Icons.Rounded.CheckCircle
-                            }
-                            val accentColor = when (filter) {
-                                DebtFilter.PERSONAS -> semantic.person
-                                DebtFilter.INSTITUCIONES -> semantic.institution
-                                DebtFilter.LIQUIDADAS -> semantic.settled
-                                DebtFilter.TODAS -> if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
-                            }
-                            val fgColor by animateColorAsState(
-                                targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onBackground,
-                                animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                                label = "chip_fg_${filter.name}",
-                            )
-                            val iconTint by animateColorAsState(
-                                targetValue = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                                label = "chip_icon_${filter.name}",
-                            )
-
-                            if (backdrop != null) {
-                                LiquidButton(
-                                    onClick = { onSelectFilter(filter) },
-                                    backdrop = backdrop,
-                                    modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
-                                ) {
-                                    Icon(
-                                        imageVector = filterIcon,
-                                        contentDescription = null,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = if (isReceivable && filter == DebtFilter.LIQUIDADAS) "Cobradas" else filter.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = fgColor,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 5. Debt List or Empty State
+                // 4. Accounts Zone (clearly separated from Hero Card)
                 if (uiState.filteredDebts.isEmpty()) {
                     item(key = "empty_state") {
                         val (emptyTitle, emptySubtitle) = if (isReceivable) {
@@ -434,26 +392,222 @@ fun DashboardScreen(
                         )
                     }
                 } else {
-                    items(
-                        items = uiState.groupedDebts,
-                        key = { "group_${it.groupKey}" },
-                    ) { group ->
-                        if (group.items.size == 1) {
-                            val single = group.items.first()
-                            DebtItemCard(
-                                item = single.data,
-                                schedule = single.schedule,
-                                onClick = { onDebtClick(single.data.debt.id) },
-                                modifier = Modifier.animateItem(),
+                    item(key = "dashboard_accounts_zone") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (isReceivable) "Cobros" else "Cuentas",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(start = 2.dp),
                             )
-                        } else {
-                            GroupedDebtCard(
-                                group = group,
-                                onClick = { onGroupClick(group.groupKey) },
-                                modifier = Modifier.animateItem(),
+                            StackedDashboardDebtsCarousel(
+                                groups = uiState.groupedDebts,
+                                onDebtClick = onDebtClick,
+                                onGroupClick = onGroupClick,
                             )
                         }
                     }
+                }
+
+                // 5. Recent Activity Zone (generous 28dp visual break + compact secondary cards)
+                if (uiState.recentActivity.isNotEmpty()) {
+                    item(key = "recent_activity_zone") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Actividad reciente",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                            RecentActivityCard(
+                                items = uiState.recentActivity.take(4),
+                                onItemClick = onDebtClick,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackedDashboardDebtsCarousel(
+    groups: List<CreditorDebtGroup>,
+    onDebtClick: (Long) -> Unit,
+    onGroupClick: (String) -> Unit,
+) {
+    if (groups.isEmpty()) return
+    if (groups.size == 1) {
+        val group = groups.first()
+        if (group.items.size == 1) {
+            val single = group.items.first()
+            DebtItemCard(
+                item = single.data,
+                schedule = single.schedule,
+                onClick = { onDebtClick(single.data.debt.id) },
+            )
+        } else {
+            GroupedDebtCard(
+                group = group,
+                onClick = { onGroupClick(group.groupKey) },
+            )
+        }
+        return
+    }
+
+    val pagerState = rememberPagerState(pageCount = { groups.size })
+    val scope = rememberCoroutineScope()
+    val cardHeight = 90.dp
+    val peekPadding = 52.dp
+
+    VerticalPager(
+        state = pagerState,
+        pageSize = PageSize.Fixed(cardHeight),
+        beyondViewportPageCount = 2,
+        contentPadding = PaddingValues(vertical = peekPadding),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(cardHeight + peekPadding * 2),
+    ) { page ->
+        val group = groups[page]
+        val distanceFromCurrent by remember(page) {
+            derivedStateOf { abs(pagerState.currentPage - page) }
+        }
+        val isFrontCard = distanceFromCurrent == 0
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cardHeight)
+                .zIndex(10f - distanceFromCurrent)
+                .graphicsLayer {
+                    val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val absOffset = abs(pageOffset).coerceIn(0f, 2.5f)
+                    val pageHeightPx = cardHeight.toPx()
+                    val stepVisiblePx = 56.dp.toPx()
+
+                    cameraDistance = 14f * density
+                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+
+                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+
+                    alpha = when {
+                        absOffset <= 1f -> 1f - (0.36f * absOffset)
+                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        else -> 0f
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val handleClick: () -> Unit = if (isFrontCard) {
+                if (group.items.size == 1) {
+                    { onDebtClick(group.items.first().data.debt.id) }
+                } else {
+                    { onGroupClick(group.groupKey) }
+                }
+            } else {
+                { scope.launch { pagerState.animateScrollToPage(page) } }
+            }
+
+            if (group.items.size == 1) {
+                val single = group.items.first()
+                DebtItemCard(
+                    item = single.data,
+                    schedule = single.schedule,
+                    onClick = handleClick,
+                )
+            } else {
+                GroupedDebtCard(
+                    group = group,
+                    onClick = handleClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentActivityCard(
+    items: List<RecentActivityItem>,
+    onItemClick: (Long) -> Unit,
+) {
+    val semantic = MaterialTheme.debtColors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("recent_activity_card"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        items.forEach { activity ->
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                elevation = 2.dp,
+                onClick = { onItemClick(activity.debtId) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(semantic.settledContainer.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = paymentMethodIcon(activity.paymentMethod),
+                            contentDescription = null,
+                            tint = semantic.settled,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activity.creditorName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${Formatters.formatDateShort(activity.dateMillis)} · ${activity.paymentMethod.displayName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Text(
+                        text = "+${Formatters.formatMxn(activity.amount)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = semantic.settled,
+                    )
                 }
             }
         }

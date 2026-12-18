@@ -146,10 +146,10 @@ fun HeroSummaryCard(
         (totalPaidActive / totalOriginalActive).toFloat().coerceIn(0f, 1f)
     } else if (settledCount > 0) 1f else 0f
 
-    val animatedPersonas by animateFloatAsState(
-        targetValue = personasRatio,
+    val animatedProgress by animateFloatAsState(
+        targetValue = overallProgress,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "personas_ratio",
+        label = "hero_overall_progress",
     )
 
     val heroTint = if (isReceivable) Color(0xFF047857) else semantic.heroMid
@@ -196,54 +196,35 @@ fun HeroSummaryCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Visual proportion bar (Personas vs Instituciones)
-                if (totalPending > 0.0) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.16f)),
-                    ) {
-                        if (animatedPersonas > 0.005f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight(animatedPersonas.coerceAtLeast(0.02f))
-                                    .background(Color(0xFF2DD4BF))
-                            )
-                        }
-                        if (institucionesRatio > 0.005f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight(institucionesRatio.coerceAtLeast(0.02f))
-                                    .background(Color(0xFFA5B4FC))
-                            )
-                        }
-                    }
+                if (totalPending > 0.0 || settledCount > 0) {
                     Spacer(modifier = Modifier.height(14.dp))
-                }
-
-                // Breakdown tiles: Personas vs Instituciones (clean, no colored dots)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    HeroBreakdownTile(
-                        label = "Personas",
-                        amount = personasPending,
-                        icon = Icons.Rounded.Person,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeroBreakdownTile(
-                        label = "Instituciones",
-                        amount = institucionesPending,
-                        icon = Icons.Rounded.AccountBalance,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.18f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(animatedProgress)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF2DD4BF)),
+                            )
+                        }
+                        Text(
+                            text = "${(overallProgress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = semantic.heroTextPrimary,
+                        )
+                    }
                 }
             }
         }

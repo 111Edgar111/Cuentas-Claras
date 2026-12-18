@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Add
@@ -698,12 +701,11 @@ fun DebtDetailScreen(
                     item(key = "history_stack") {
                         StackedPaymentsCarousel(
                             payments = paymentsList,
-                            onEdit = { payment ->
+                            onSelectPayment = { payment ->
                                 editingPayment = payment
                                 preselectedInstallment = null
                                 showPaymentSheet = true
                             },
-                            onDelete = { payment -> paymentToDelete = payment },
                         )
                     }
                 }
@@ -733,6 +735,14 @@ fun DebtDetailScreen(
                 if (isNew) {
                     celebratedSettled = willSettle
                     celebratedAmount = payment.amount
+                }
+            },
+            onDelete = editingPayment?.let { payment ->
+                {
+                    showPaymentSheet = false
+                    editingPayment = null
+                    preselectedInstallment = null
+                    paymentToDelete = payment
                 }
             },
         )
@@ -807,8 +817,7 @@ private fun DetailInfoRow(label: String, value: String) {
 @Composable
 private fun StackedPaymentsCarousel(
     payments: List<PaymentEntity>,
-    onEdit: (PaymentEntity) -> Unit,
-    onDelete: (PaymentEntity) -> Unit,
+    onSelectPayment: (PaymentEntity) -> Unit,
 ) {
     if (payments.size == 1) {
         val single = payments.first()
@@ -816,8 +825,7 @@ private fun StackedPaymentsCarousel(
             payment = single,
             shape = RoundedCornerShape(22.dp),
             showShadow = false,
-            onEdit = { onEdit(single) },
-            onDelete = { onDelete(single) },
+            onClick = { onSelectPayment(single) },
         )
         return
     }
@@ -874,17 +882,15 @@ private fun StackedPaymentsCarousel(
                 shape = RoundedCornerShape(22.dp),
                 showShadow = false,
                 useGpuBackdrop = isFrontCard,
-                onCardClick = if (!isFrontCard) {
-                    { scope.launch { pagerState.animateScrollToPage(page) } }
-                } else {
-                    null
-                },
-                actionsAlphaProvider = {
+                chevronAlphaProvider = {
                     val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     (1f - abs(pageOffset) * 2.2f).coerceIn(0f, 1f)
                 },
-                onEdit = { onEdit(payment) },
-                onDelete = { onDelete(payment) },
+                onClick = if (isFrontCard) {
+                    { onSelectPayment(payment) }
+                } else {
+                    { scope.launch { pagerState.animateScrollToPage(page) } }
+                },
             )
         }
     }
@@ -896,19 +902,27 @@ private fun PaymentHistoryRow(
     shape: RoundedCornerShape = RoundedCornerShape(18.dp),
     showShadow: Boolean = true,
     useGpuBackdrop: Boolean = true,
-    onCardClick: (() -> Unit)? = null,
-    actionsAlphaProvider: () -> Float = { 1f },
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    chevronAlphaProvider: () -> Float = { 1f },
+    onClick: () -> Unit,
 ) {
     val semantic = MaterialTheme.debtColors
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "payment_row_press_${payment.id}",
+    )
 
     val rowContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -968,57 +982,46 @@ private fun PaymentHistoryRow(
                 }
             }
 
-            Row(
-                modifier = Modifier.graphicsLayer { alpha = actionsAlphaProvider() },
-            ) {
-                IconButton(
-                    onClick = onEdit,
-                    enabled = onCardClick == null,
-                    modifier = Modifier.testTag("edit_payment_${payment.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Editar abono",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    enabled = onCardClick == null,
-                    modifier = Modifier.testTag("delete_payment_${payment.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Eliminar abono",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { alpha = chevronAlphaProvider() },
+            )
         }
     }
+
+    val interactiveModifier = Modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
+        .testTag("payment_row_${payment.id}")
 
     if (useGpuBackdrop) {
         LiquidGlassSurface(
             shape = shape,
             elevation = 4.dp,
             showShadow = showShadow,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
-                    shape = shape,
-                )
-                .testTag("payment_row_${payment.id}"),
+            modifier = interactiveModifier.border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
+                shape = shape,
+            ),
         ) {
             rowContent()
         }
     } else {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = interactiveModifier
                 .clip(shape)
                 .background(
                     if (isDark) Color(0xFF0F172A).copy(alpha = 0.56f)
@@ -1028,9 +1031,7 @@ private fun PaymentHistoryRow(
                     width = 1.dp,
                     color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
                     shape = shape,
-                )
-                .then(if (onCardClick != null) Modifier.clickable(onClick = onCardClick) else Modifier)
-                .testTag("payment_row_${payment.id}"),
+                ),
         ) {
             rowContent()
         }

@@ -11,6 +11,7 @@ import com.example.data.local.DebtDirection
 import com.example.data.local.DebtEntity
 import com.example.data.local.DebtWithPayments
 import com.example.data.local.PaymentEntity
+import com.example.data.local.PaymentMethod
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.remote.AuthResult
 import com.example.data.remote.GoogleCredentialHelper
@@ -70,6 +71,17 @@ internal fun normalizeCreditorKey(raw: String): String {
     return nfd.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
 }
 
+data class RecentActivityItem(
+    val paymentId: Long,
+    val debtId: Long,
+    val creditorName: String,
+    val debtTitle: String,
+    val amount: Double,
+    val dateMillis: Long,
+    val paymentMethod: PaymentMethod,
+    val isReceivable: Boolean,
+)
+
 data class DashboardUiState(
     val isLoading: Boolean = true,
     val selectedDirection: DebtDirection = DebtDirection.YO_DEBO,
@@ -93,6 +105,7 @@ data class DashboardUiState(
     val upcomingItems: List<DebtDisplayItem> = emptyList(),
     val filteredDebts: List<DebtDisplayItem> = emptyList(),
     val groupedDebts: List<CreditorDebtGroup> = emptyList(),
+    val recentActivity: List<RecentActivityItem> = emptyList(),
     val knownPeopleNames: List<String> = emptyList(),
     val knownInstitutionNames: List<String> = emptyList(),
 ) {
@@ -236,6 +249,30 @@ class DebtViewModel(
             .distinctBy { normalizeCreditorKey(it) }
             .sortedBy { it.lowercase() }
 
+        val recentActivity = allDebts
+            .asSequence()
+            .filter { it.debt.direction == direction }
+            .flatMap { debtWithPayments ->
+                debtWithPayments.activePayments.asSequence().map { payment ->
+                    RecentActivityItem(
+                        paymentId = payment.id,
+                        debtId = debtWithPayments.debt.id,
+                        creditorName = debtWithPayments.debt.creditorName.trim(),
+                        debtTitle = debtWithPayments.debt.title.trim(),
+                        amount = payment.amount,
+                        dateMillis = payment.paymentDateMillis,
+                        paymentMethod = payment.paymentMethod,
+                        isReceivable = debtWithPayments.debt.direction == DebtDirection.ME_DEBEN,
+                    )
+                }
+            }
+            .sortedWith(
+                compareByDescending<RecentActivityItem> { it.dateMillis }
+                    .thenByDescending { it.paymentId }
+            )
+            .take(5)
+            .toList()
+
         DashboardUiState(
             isLoading = false,
             selectedDirection = direction,
@@ -259,6 +296,7 @@ class DebtViewModel(
             upcomingItems = upcoming,
             filteredDebts = filtered,
             groupedDebts = grouped,
+            recentActivity = recentActivity,
             knownPeopleNames = knownPeople,
             knownInstitutionNames = knownInstitutions,
         )

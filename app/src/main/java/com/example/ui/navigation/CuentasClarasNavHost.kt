@@ -118,12 +118,7 @@ fun CuentasClarasNavHost(
             ) { phase ->
                 when (phase) {
                     0 -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        Box(modifier = Modifier.fillMaxSize())
                     }
                     2 -> {
                         NavHost(

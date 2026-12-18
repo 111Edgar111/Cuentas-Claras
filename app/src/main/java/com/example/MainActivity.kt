@@ -9,8 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jan.supabase.auth.status.SessionStatus
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppThemeMode
 import com.example.data.preferences.UserPreferencesRepository
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private var debtViewModel: DebtViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -76,6 +79,16 @@ class MainActivity : ComponentActivity() {
         )
         val viewModel = ViewModelProvider(this, factory)[DebtViewModel::class.java]
         debtViewModel = viewModel
+
+        // Keep native splash screen until auth session & local Room data are ready (no spinner flash)
+        val splashStartMillis = System.currentTimeMillis()
+        splashScreen.setKeepOnScreenCondition {
+            if (System.currentTimeMillis() - splashStartMillis > 2500L) return@setKeepOnScreenCondition false
+            val authReady = viewModel.devBypassAuth.value ||
+                viewModel.authSessionStatus.value !is SessionStatus.Initializing
+            val dataReady = !viewModel.dashboardState.value.isLoading
+            !(authReady && dataReady)
+        }
 
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()

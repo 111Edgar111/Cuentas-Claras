@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -25,6 +29,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -56,6 +61,7 @@ fun PaymentBottomSheet(
     preselectedInstallment: Int?,
     onDismiss: () -> Unit,
     onSave: (PaymentEntity) -> Unit,
+    onDelete: (() -> Unit)? = null,
     selectableDebts: List<DebtWithPayments> = emptyList(),
 ) {
     val semantic = MaterialTheme.debtColors
@@ -112,17 +118,36 @@ fun PaymentBottomSheet(
     }
 
     LiquidBottomSheetOverlay(onDismiss = onDismiss) {
-        Text(
-            text = when {
-                isEditing && isReceivable -> "Editar cobro"
-                isEditing -> "Editar abono"
-                isReceivable -> "Registrar cobro"
-                else -> "Registrar abono"
-            },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = when {
+                    isEditing && isReceivable -> "Editar cobro"
+                    isEditing -> "Editar abono"
+                    isReceivable -> "Registrar cobro"
+                    else -> "Registrar abono"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (isEditing && onDelete != null) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_payment_in_sheet"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Eliminar abono",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
 
         // Manual debt selector when paying from a person with multiple active debts
         if (hasDebtSelector) {

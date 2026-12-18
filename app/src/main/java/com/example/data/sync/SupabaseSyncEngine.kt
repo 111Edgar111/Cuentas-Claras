@@ -54,6 +54,9 @@ class SupabaseSyncEngine(
     private var realtimeCollectorJob: Job? = null
     private var activeRealtimeChannel: RealtimeChannel? = null
 
+    @Volatile
+    private var lastOwnPushMillis: Long = 0L
+
     private val _isSyncing = MutableStateFlow(false)
     private val _lastError = MutableStateFlow<String?>(null)
     private val _lastResultMessage = MutableStateFlow<String?>(null)
@@ -153,9 +156,12 @@ class SupabaseSyncEngine(
     }
 
     private fun scheduleRealtimePull() {
+        // Ignore self-echo Realtime events triggered by our own recent push
+        if (System.currentTimeMillis() - lastOwnPushMillis < SELF_ECHO_WINDOW_MS) return
         debounceRealtimePullJob?.cancel()
         debounceRealtimePullJob = externalScope.launch {
             delay(REALTIME_PULL_DEBOUNCE_MS)
+            if (System.currentTimeMillis() - lastOwnPushMillis < SELF_ECHO_WINDOW_MS) return@launch
             if (!isOnlineProvider()) return@launch
             syncNow(forcePull = true, pushOnlyIfFresh = false)
         }
@@ -230,6 +236,9 @@ class SupabaseSyncEngine(
 
             // 1. PUSH ONLY DIRTY RECORDS
             val (pushedDebts, pushedPayments) = pushDirtyRecords(userId = userId)
+            if (pushedDebts > 0 || pushedPayments > 0) {
+                lastOwnPushMillis = System.currentTimeMillis()
+            }
 
             // 2. DELTA PULL IF FORCED, FIRST SYNC, OR COOLDOWN ELAPSED
             val shouldPull = forcePull || (!pushOnlyIfFresh && isPullCooldownElapsed) || meta.lastSyncedAtIso == null
@@ -448,6 +457,7 @@ class SupabaseSyncEngine(
         const val PERSONAL_OWNER_KEY = "personal-cloud-mode"
         const val DEBOUNCE_PUSH_MS = 800L
         const val REALTIME_PULL_DEBOUNCE_MS = 400L
+        const val SELF_ECHO_WINDOW_MS = 2_500L
         const val MIN_PULL_COOLDOWN_MS = 15_000L
         const val BATCH_SIZE = 100
         const val PULL_PAGE_SIZE = 500
