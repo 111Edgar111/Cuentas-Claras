@@ -32,10 +32,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
@@ -63,14 +65,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
@@ -92,6 +104,7 @@ import com.example.ui.components.DebtItemCard
 import com.example.ui.components.EmptyDebtsState
 import com.example.ui.components.GroupedDebtCard
 import com.example.ui.components.HeroSummaryCard
+import com.example.ui.components.LiquidBottomSheetOverlay
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
@@ -109,8 +122,12 @@ import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.DebtFilter
 import com.example.ui.viewmodel.RecentActivityItem
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sign
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,6 +147,7 @@ fun DashboardScreen(
     val backdrop = LocalLiquidBackdrop.current
     val isLightTheme = MaterialTheme.colorScheme.background.red > 0.5f
     val glassSurfaceColor = if (isLightTheme) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f)
+    var showSettledSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars,
@@ -360,52 +378,68 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Accounts Zone (clearly separated from Hero Card)
-                if (uiState.filteredDebts.isEmpty()) {
-                    item(key = "empty_state") {
-                        val (emptyTitle, emptySubtitle) = if (isReceivable) {
-                            when (uiState.selectedFilter) {
-                                DebtFilter.LIQUIDADAS -> "Sin cobros liquidados aún" to
-                                    "Cuando alguien termine de pagarte y su saldo llegue a $0.00 aparecerá aquí."
-                                DebtFilter.PERSONAS -> "Nadie te debe por ahora" to
-                                    "No tienes préstamos pendientes de cobro a personas."
-                                DebtFilter.INSTITUCIONES -> "Sin cobros a instituciones" to
-                                    "No tienes reembolsos o cuentas por cobrar a empresas/instituciones."
-                                DebtFilter.TODAS -> "Sin cuentas por cobrar" to
-                                    "Toca el botón + Nuevo cobro para registrar dinero que prestaste."
-                            }
-                        } else {
-                            when (uiState.selectedFilter) {
-                                DebtFilter.LIQUIDADAS -> "Sin deudas liquidadas aún" to
-                                    "Cuando termines de pagar una deuda y su saldo llegue a $0.00 aparecerá aquí."
-                                DebtFilter.PERSONAS -> "Sin deudas con personas" to
-                                    "No tienes préstamos personales activos en este momento."
-                                DebtFilter.INSTITUCIONES -> "Sin deudas institucionales" to
-                                    "No tienes tarjetas, MSI o créditos institucionales activos."
-                                DebtFilter.TODAS -> stringResource(R.string.empty_state_title) to
-                                    stringResource(R.string.empty_state_subtitle)
+                // 4. Accounts Zone (active accounts only + discreet "Liquidadas >" access when any exist)
+                item(key = "dashboard_accounts_zone") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (uiState.groupedDebts.isNotEmpty() || uiState.settledItems.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isReceivable) "Cobros" else "Cuentas",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                if (uiState.settledItems.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { showSettledSheet = true }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                            .testTag("open_settled_sheet"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = if (isReceivable) "Cobradas" else "Liquidadas",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
-                        EmptyDebtsState(
-                            title = emptyTitle,
-                            subtitle = emptySubtitle,
-                        )
-                    }
-                } else {
-                    item(key = "dashboard_accounts_zone") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = if (isReceivable) "Cobros" else "Cuentas",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = 2.dp),
+
+                        if (uiState.groupedDebts.isEmpty()) {
+                            val (emptyTitle, emptySubtitle) = if (isReceivable) {
+                                "Sin cuentas por cobrar" to
+                                    "Toca el botón + para registrar dinero que prestaste."
+                            } else {
+                                stringResource(R.string.empty_state_title) to
+                                    stringResource(R.string.empty_state_subtitle)
+                            }
+                            EmptyDebtsState(
+                                title = emptyTitle,
+                                subtitle = emptySubtitle,
                             )
+                        } else {
                             StackedDashboardDebtsCarousel(
                                 groups = uiState.groupedDebts,
                                 onDebtClick = onDebtClick,
@@ -441,6 +475,83 @@ fun DashboardScreen(
             }
         }
     }
+
+    if (showSettledSheet && uiState.settledItems.isNotEmpty()) {
+        LiquidBottomSheetOverlay(onDismiss = { showSettledSheet = false }) {
+            Text(
+                text = if (isReceivable) "Cuentas cobradas" else "Cuentas liquidadas",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                uiState.settledItems.forEach { displayItem ->
+                    val debt = displayItem.data.debt
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = 2.dp,
+                        onClick = {
+                            showSettledSheet = false
+                            onDebtClick(debt.id)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(semantic.settledContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = semantic.settled,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = debt.creditorName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (debt.title.isNotBlank()) {
+                                    Text(
+                                        text = debt.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = Formatters.formatMxn(debt.totalAmount),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = semantic.settled,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
 }
 
 @Composable
@@ -470,17 +581,46 @@ private fun StackedDashboardDebtsCarousel(
 
     val pagerState = rememberPagerState(pageCount = { groups.size })
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 360f,
+        ),
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .drop(1)
+            .collect {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+    }
     val cardHeight = 90.dp
-    val peekPadding = 52.dp
+    val peekPadding = 62.dp
 
     VerticalPager(
         state = pagerState,
         pageSize = PageSize.Fixed(cardHeight),
+        flingBehavior = flingBehavior,
         beyondViewportPageCount = 2,
         contentPadding = PaddingValues(vertical = peekPadding),
         modifier = Modifier
             .fillMaxWidth()
-            .height(cardHeight + peekPadding * 2),
+            .height(cardHeight + peekPadding * 2)
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
+                        1.0f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
     ) { page ->
         val group = groups[page]
         val distanceFromCurrent by remember(page) {
@@ -499,17 +639,24 @@ private fun StackedDashboardDebtsCarousel(
                     val pageHeightPx = cardHeight.toPx()
                     val stepVisiblePx = 56.dp.toPx()
 
-                    cameraDistance = 14f * density
-                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+                    val overlapHalfPx = (pageHeightPx - stepVisiblePx) * 0.34f
+                    val clearanceArc = if (absOffset < 1f) {
+                        -pageOffset.sign * sin(absOffset * PI).toFloat() * overlapHalfPx
+                    } else {
+                        0f
+                    }
 
-                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    cameraDistance = 14f * density
+                    rotationX = (pageOffset * 22f).coerceIn(-38f, 38f)
+
+                    val scale = 1f - (0.10f * absOffset.coerceAtMost(2f))
                     scaleX = scale
                     scaleY = scale
-                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx) + clearanceArc
 
                     alpha = when {
-                        absOffset <= 1f -> 1f - (0.36f * absOffset)
-                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        absOffset <= 1f -> 1f - (0.34f * absOffset)
+                        absOffset <= 2f -> (0.66f - (absOffset - 1f) * 0.66f).coerceIn(0f, 0.66f)
                         else -> 0f
                     }
                 },

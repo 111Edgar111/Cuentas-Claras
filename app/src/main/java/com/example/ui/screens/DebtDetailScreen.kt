@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,17 +59,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,8 +99,12 @@ import com.example.ui.theme.debtColors
 import com.example.util.DebtScheduleCalculator
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sign
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +112,7 @@ fun DebtDetailScreen(
     debtWithPayments: DebtWithPayments?,
     onBack: () -> Unit,
     onEditDebt: (Long) -> Unit,
+    onAddDebtForCreditor: (DebtDirection, DebtCategory, String) -> Unit = { _, _, _ -> },
     onDeleteDebt: (Long) -> Unit,
     onSavePayment: (PaymentEntity) -> Unit,
     onDeletePayment: (Long) -> Unit,
@@ -160,6 +174,21 @@ fun DebtDetailScreen(
                 },
                 actions = {
                     if (debtWithPayments != null) {
+                        IconButton(
+                            onClick = {
+                                onAddDebtForCreditor(
+                                    debtWithPayments.debt.direction,
+                                    debtWithPayments.debt.category,
+                                    debtWithPayments.debt.creditorName,
+                                )
+                            },
+                            modifier = Modifier.testTag("add_debt_same_person_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Agregar otra deuda",
+                            )
+                        }
                         IconButton(
                             onClick = { onEditDebt(debtWithPayments.debt.id) },
                             modifier = Modifier.testTag("edit_debt_button"),
@@ -274,12 +303,7 @@ fun DebtDetailScreen(
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
-                                        text = when {
-                                            isReceivable && debt.category == DebtCategory.PERSONA -> "Me deben · Persona"
-                                            isReceivable -> "Me deben · Institución"
-                                            debt.category == DebtCategory.PERSONA -> "Persona · Préstamo directo"
-                                            else -> debt.institutionType?.displayName ?: "Institución"
-                                        },
+                                        text = if (isReceivable) "Por cobrar" else "Por pagar",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = onAccentContainer,
                                     )
@@ -610,7 +634,7 @@ fun DebtDetailScreen(
                             )
 
                             DetailInfoRow(
-                                label = if (debt.category == DebtCategory.PERSONA) "Fecha del préstamo" else "Fecha de inicio",
+                                label = "Fecha",
                                 value = Formatters.formatDateMedium(debt.startDateMillis),
                             )
 
@@ -832,17 +856,46 @@ private fun StackedPaymentsCarousel(
 
     val pagerState = rememberPagerState(pageCount = { payments.size })
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 360f,
+        ),
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .drop(1)
+            .collect {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+    }
     val cardHeight = 84.dp
-    val peekPadding = 56.dp
+    val peekPadding = 62.dp
 
     VerticalPager(
         state = pagerState,
         pageSize = PageSize.Fixed(cardHeight),
+        flingBehavior = flingBehavior,
         beyondViewportPageCount = 2,
         contentPadding = PaddingValues(vertical = peekPadding),
         modifier = Modifier
             .fillMaxWidth()
-            .height(cardHeight + peekPadding * 2),
+            .height(cardHeight + peekPadding * 2)
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
+                        1.0f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
     ) { page ->
         val payment = payments[page]
         val distanceFromCurrent by remember(page) {
@@ -859,19 +912,29 @@ private fun StackedPaymentsCarousel(
                     val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     val absOffset = abs(pageOffset).coerceIn(0f, 2.5f)
                     val pageHeightPx = cardHeight.toPx()
-                    val stepVisiblePx = 54.dp.toPx()
+                    val stepVisiblePx = 52.dp.toPx()
+
+                    // Apple-style physical deck clearance arc:
+                    // At rest (0, ±1, ±2) sin = 0 -> tightly stacked.
+                    // At midpoint (±0.5) sin = 1 -> cards arc apart by half the overlap so Z-swap has 0px pop!
+                    val overlapHalfPx = (pageHeightPx - stepVisiblePx) * 0.34f
+                    val clearanceArc = if (absOffset < 1f) {
+                        -pageOffset.sign * sin(absOffset * PI).toFloat() * overlapHalfPx
+                    } else {
+                        0f
+                    }
 
                     cameraDistance = 14f * density
-                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+                    rotationX = (pageOffset * 22f).coerceIn(-38f, 38f)
 
-                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    val scale = 1f - (0.10f * absOffset.coerceAtMost(2f))
                     scaleX = scale
                     scaleY = scale
-                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx) + clearanceArc
 
                     alpha = when {
-                        absOffset <= 1f -> 1f - (0.36f * absOffset)
-                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        absOffset <= 1f -> 1f - (0.34f * absOffset)
+                        absOffset <= 2f -> (0.66f - (absOffset - 1f) * 0.66f).coerceIn(0f, 0.66f)
                         else -> 0f
                     }
                 },
@@ -881,10 +944,9 @@ private fun StackedPaymentsCarousel(
                 payment = payment,
                 shape = RoundedCornerShape(22.dp),
                 showShadow = false,
-                useGpuBackdrop = isFrontCard,
                 chevronAlphaProvider = {
                     val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                    (1f - abs(pageOffset) * 2.2f).coerceIn(0f, 1f)
+                    (1f - abs(pageOffset) * 1.6f).coerceIn(0f, 1f)
                 },
                 onClick = if (isFrontCard) {
                     { onSelectPayment(payment) }
@@ -901,7 +963,6 @@ private fun PaymentHistoryRow(
     payment: PaymentEntity,
     shape: RoundedCornerShape = RoundedCornerShape(18.dp),
     showShadow: Boolean = true,
-    useGpuBackdrop: Boolean = true,
     chevronAlphaProvider: () -> Float = { 1f },
     onClick: () -> Unit,
 ) {
@@ -918,7 +979,28 @@ private fun PaymentHistoryRow(
         label = "payment_row_press_${payment.id}",
     )
 
-    val rowContent: @Composable () -> Unit = {
+    LiquidGlassSurface(
+        shape = shape,
+        elevation = 4.dp,
+        showShadow = showShadow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (isDark) 0.24f else 0.78f),
+                shape = shape,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .testTag("payment_row_${payment.id}"),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -990,50 +1072,6 @@ private fun PaymentHistoryRow(
                     .size(20.dp)
                     .graphicsLayer { alpha = chevronAlphaProvider() },
             )
-        }
-    }
-
-    val interactiveModifier = Modifier
-        .fillMaxWidth()
-        .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
-        }
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick,
-        )
-        .testTag("payment_row_${payment.id}")
-
-    if (useGpuBackdrop) {
-        LiquidGlassSurface(
-            shape = shape,
-            elevation = 4.dp,
-            showShadow = showShadow,
-            modifier = interactiveModifier.border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
-                shape = shape,
-            ),
-        ) {
-            rowContent()
-        }
-    } else {
-        Box(
-            modifier = interactiveModifier
-                .clip(shape)
-                .background(
-                    if (isDark) Color(0xFF0F172A).copy(alpha = 0.56f)
-                    else Color(0xFFE2E8F0).copy(alpha = 0.58f)
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
-                    shape = shape,
-                ),
-        ) {
-            rowContent()
         }
     }
 }

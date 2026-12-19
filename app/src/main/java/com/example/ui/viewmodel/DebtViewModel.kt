@@ -105,6 +105,7 @@ data class DashboardUiState(
     val upcomingItems: List<DebtDisplayItem> = emptyList(),
     val filteredDebts: List<DebtDisplayItem> = emptyList(),
     val groupedDebts: List<CreditorDebtGroup> = emptyList(),
+    val settledItems: List<DebtDisplayItem> = emptyList(),
     val recentActivity: List<RecentActivityItem> = emptyList(),
     val knownPeopleNames: List<String> = emptyList(),
     val knownInstitutionNames: List<String> = emptyList(),
@@ -198,13 +199,9 @@ class DebtViewModel(
             .sortedBy { it.schedule.daysUntilDue ?: Int.MAX_VALUE }
 
         val filtered = when (filter) {
-            DebtFilter.TODAS -> displayItems
-            DebtFilter.PERSONAS -> displayItems.filter {
-                it.data.debt.category == DebtCategory.PERSONA && !it.data.isSettled
-            }
-            DebtFilter.INSTITUCIONES -> displayItems.filter {
-                it.data.debt.category == DebtCategory.INSTITUCION && !it.data.isSettled
-            }
+            DebtFilter.TODAS -> activeItems
+            DebtFilter.PERSONAS -> activeItems.filter { it.data.debt.category == DebtCategory.PERSONA }
+            DebtFilter.INSTITUCIONES -> activeItems.filter { it.data.debt.category == DebtCategory.INSTITUCION }
             DebtFilter.LIQUIDADAS -> settledItems
         }.sortedWith(
             compareBy<DebtDisplayItem> { it.data.isSettled }
@@ -213,8 +210,10 @@ class DebtViewModel(
                 .thenByDescending { it.data.debt.createdAtMillis }
         )
 
+        val sortedSettled = settledItems.sortedByDescending { it.data.debt.updatedAtMillis }
+
         val grouped = filtered
-            .groupBy { "${it.data.debt.category.name}_${normalizeCreditorKey(it.data.debt.creditorName)}" }
+            .groupBy { normalizeCreditorKey(it.data.debt.creditorName) }
             .map { (key, groupItems) ->
                 val first = groupItems.first()
                 val totalOriginal = groupItems.sumOf { it.data.debt.totalAmount }
@@ -296,6 +295,7 @@ class DebtViewModel(
             upcomingItems = upcoming,
             filteredDebts = filtered,
             groupedDebts = grouped,
+            settledItems = sortedSettled,
             recentActivity = recentActivity,
             knownPeopleNames = knownPeople,
             knownInstitutionNames = knownInstitutions,

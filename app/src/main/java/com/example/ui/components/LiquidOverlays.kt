@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -279,6 +280,7 @@ fun LiquidBottomSheetOverlay(
                 indication = null,
                 onClick = onDismiss,
             )
+            .statusBarsPadding()
             .imePadding(),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -342,6 +344,7 @@ fun LiquidBottomSheetOverlay(
 fun PaymentSuccessOverlay(
     amount: Double?,
     isSettled: Boolean,
+    accentColor: Color? = null,
     onFinished: () -> Unit,
 ) {
     val visible = amount != null
@@ -386,7 +389,7 @@ fun PaymentSuccessOverlay(
         exit = fadeOut(tween(400)) + scaleOut(targetScale = 0.92f, animationSpec = tween(400)),
     ) {
         val displayAmount = amount ?: 0.0
-        val accent = semantic.settled
+        val accent = accentColor ?: semantic.settled
         val particleColors = listOf(
             accent,
             Color(0xFF38BDF8),

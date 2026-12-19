@@ -37,7 +37,9 @@ import com.example.data.update.AppUpdateInfo
 import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.components.AppNotificationOverlay
 import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.PaymentSuccessOverlay
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.theme.debtColors
 import com.example.ui.screens.CreditorDetailScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DebtDetailScreen
@@ -45,6 +47,7 @@ import com.example.ui.screens.DebtFormScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WelcomeAuthScreen
 import com.example.ui.viewmodel.DebtViewModel
+import com.example.ui.viewmodel.normalizeCreditorKey
 import io.github.jan.supabase.auth.status.SessionStatus
 
 object Routes {
@@ -77,6 +80,8 @@ fun CuentasClarasNavHost(
     val sessionStatus by viewModel.authSessionStatus.collectAsStateWithLifecycle()
     val devBypass by viewModel.devBypassAuth.collectAsStateWithLifecycle()
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var createdDebtAmount by remember { mutableStateOf<Double?>(null) }
+    var createdDebtIsReceivable by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (BuildConfig.ENABLE_GITHUB_UPDATER) {
@@ -207,6 +212,9 @@ fun CuentasClarasNavHost(
                 onEditDebt = { id ->
                     navController.navigate(Routes.debtEdit(id))
                 },
+                onAddDebtForCreditor = { dir, cat, name ->
+                    navController.navigate(Routes.debtAdd(dir, cat, name))
+                },
                 onDeleteDebt = { id ->
                     viewModel.deleteDebt(id) {
                         navController.popBackStack()
@@ -266,8 +274,20 @@ fun CuentasClarasNavHost(
                 knownInstitutionNames = dashboardState.knownInstitutionNames,
                 onBack = { navController.popBackStack() },
                 onSave = { debt ->
+                    val cameFromSingleDebt = navController.previousBackStackEntry?.destination?.route == Routes.ROUTE_DEBT_DETAIL
+                    val samePerson = creditorArg.isNotBlank() &&
+                        normalizeCreditorKey(debt.creditorName) == normalizeCreditorKey(creditorArg)
                     viewModel.saveDebt(debt) {
-                        navController.popBackStack()
+                        createdDebtIsReceivable = debt.direction == DebtDirection.ME_DEBEN
+                        createdDebtAmount = debt.totalAmount
+                        if (cameFromSingleDebt && samePerson) {
+                            val groupKey = normalizeCreditorKey(debt.creditorName)
+                            navController.navigate(Routes.creditorDetail(groupKey)) {
+                                popUpTo(Routes.ROUTE_DASHBOARD) { inclusive = false }
+                            }
+                        } else {
+                            navController.popBackStack()
+                        }
                     }
                 },
             )
@@ -348,6 +368,17 @@ fun CuentasClarasNavHost(
         AppNotificationOverlay(
             onRetrySync = { viewModel.syncNow {} },
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        PaymentSuccessOverlay(
+            amount = createdDebtAmount,
+            isSettled = false,
+            accentColor = if (createdDebtIsReceivable) {
+                androidx.compose.material3.MaterialTheme.debtColors.settled
+            } else {
+                androidx.compose.material3.MaterialTheme.colorScheme.primary
+            },
+            onFinished = { createdDebtAmount = null },
         )
 
         availableUpdate?.let { update ->

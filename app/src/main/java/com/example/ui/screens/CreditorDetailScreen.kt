@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,17 +48,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,8 +86,12 @@ import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.ui.viewmodel.DebtDisplayItem
 import com.example.util.Formatters
 import com.example.util.PaymentUrgency
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sign
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,6 +151,40 @@ fun CreditorDetailScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    if (group != null) {
+                        if (backdrop != null) {
+                            LiquidButton(
+                                onClick = {
+                                    onAddDebtForCreditor(direction, group.category, group.displayName)
+                                },
+                                backdrop = backdrop,
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .testTag("creditor_add_debt_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Agregar otra deuda",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    onAddDebtForCreditor(direction, group.category, group.displayName)
+                                },
+                                modifier = Modifier.testTag("creditor_add_debt_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Agregar otra deuda",
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
@@ -376,17 +423,46 @@ private fun StackedCreditorDebtsCarousel(
 
     val pagerState = rememberPagerState(pageCount = { items.size })
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 360f,
+        ),
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .drop(1)
+            .collect {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+    }
     val cardHeight = 94.dp
-    val peekPadding = 62.dp
+    val peekPadding = 68.dp
 
     VerticalPager(
         state = pagerState,
         pageSize = PageSize.Fixed(cardHeight),
+        flingBehavior = flingBehavior,
         beyondViewportPageCount = 2,
         contentPadding = PaddingValues(vertical = peekPadding),
         modifier = Modifier
             .fillMaxWidth()
-            .height(cardHeight + peekPadding * 2),
+            .height(cardHeight + peekPadding * 2)
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
+                        1.0f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
     ) { page ->
         val displayItem = items[page]
         val distanceFromCurrent by remember(page) {
@@ -403,19 +479,26 @@ private fun StackedCreditorDebtsCarousel(
                     val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     val absOffset = abs(pageOffset).coerceIn(0f, 2.5f)
                     val pageHeightPx = cardHeight.toPx()
-                    val stepVisiblePx = 60.dp.toPx()
+                    val stepVisiblePx = 58.dp.toPx()
+
+                    val overlapHalfPx = (pageHeightPx - stepVisiblePx) * 0.34f
+                    val clearanceArc = if (absOffset < 1f) {
+                        -pageOffset.sign * sin(absOffset * PI).toFloat() * overlapHalfPx
+                    } else {
+                        0f
+                    }
 
                     cameraDistance = 14f * density
-                    rotationX = (pageOffset * 24f).coerceIn(-40f, 40f)
+                    rotationX = (pageOffset * 22f).coerceIn(-38f, 38f)
 
-                    val scale = 1f - (0.11f * absOffset.coerceAtMost(2f))
+                    val scale = 1f - (0.10f * absOffset.coerceAtMost(2f))
                     scaleX = scale
                     scaleY = scale
-                    translationY = pageOffset * (pageHeightPx - stepVisiblePx)
+                    translationY = pageOffset * (pageHeightPx - stepVisiblePx) + clearanceArc
 
                     alpha = when {
-                        absOffset <= 1f -> 1f - (0.36f * absOffset)
-                        absOffset <= 2f -> (0.64f - (absOffset - 1f) * 0.64f).coerceIn(0f, 0.64f)
+                        absOffset <= 1f -> 1f - (0.34f * absOffset)
+                        absOffset <= 2f -> (0.66f - (absOffset - 1f) * 0.66f).coerceIn(0f, 0.66f)
                         else -> 0f
                     }
                 },
@@ -423,7 +506,6 @@ private fun StackedCreditorDebtsCarousel(
         ) {
             CreditorSubDebtCard(
                 displayItem = displayItem,
-                useGpuBackdrop = isFrontCard,
                 onClick = if (isFrontCard) {
                     { onDebtClick(displayItem.data.debt.id) }
                 } else {
@@ -626,33 +708,15 @@ private fun CreditorSubDebtCard(
         }
     }
 
-    if (useGpuBackdrop) {
-        LazyScrollGlassCard(
-            modifier = cardModifier.border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (isDark) 0.26f else 0.85f),
-                shape = cardShape,
-            ),
-            cornerRadius = 24.dp,
-            tintColor = if (schedule.urgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
-        ) {
-            cardContent()
-        }
-    } else {
-        Box(
-            modifier = cardModifier
-                .clip(cardShape)
-                .background(
-                    if (isDark) Color(0xFF0F172A).copy(alpha = 0.56f)
-                    else Color(0xFFE2E8F0).copy(alpha = 0.58f)
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f),
-                    shape = cardShape,
-                ),
-        ) {
-            cardContent()
-        }
+    LazyScrollGlassCard(
+        modifier = cardModifier.border(
+            width = 1.dp,
+            color = Color.White.copy(alpha = if (isDark) 0.24f else 0.78f),
+            shape = cardShape,
+        ),
+        cornerRadius = 24.dp,
+        tintColor = if (schedule.urgency == PaymentUrgency.OVERDUE) semantic.overdue else null,
+    ) {
+        cardContent()
     }
 }
