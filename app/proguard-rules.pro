@@ -39,6 +39,6 @@
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 
-# Kyant0 Liquid Glass AGSL Backdrop & Shapes
--keep class com.kyant.backdrop.** { *; }
--keep class com.kyant.shapes.** { *; }
+# Vendored BitChord / Kyant0 Liquid Glass AGSL Backdrop
+-keep class com.example.ui.components.backdrop.** { *; }
+-keep class androidx.compose.animation.SharedTransitionScope** { *; }

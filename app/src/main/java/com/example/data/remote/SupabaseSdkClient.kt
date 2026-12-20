@@ -89,6 +89,12 @@ class SupabaseSdkClient {
             ?: meta["name"]?.jsonPrimitive?.contentOrNull
     }
 
+    fun currentUserAvatarUrl(): String? {
+        val meta = initializedClient?.auth?.currentUserOrNull()?.userMetadata ?: return null
+        return meta["avatar_url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: meta["picture"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun signInWithGoogleIdToken(idToken: String, rawNonce: String?) {
         val supabase = requireClient()
         supabase.auth.signInWith(IDToken) {

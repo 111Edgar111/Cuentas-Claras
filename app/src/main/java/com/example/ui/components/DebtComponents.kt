@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.icons.SfIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -31,23 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -98,21 +82,21 @@ import com.example.util.Formatters
 import com.example.util.PaymentUrgency
 
 fun categoryIcon(category: DebtCategory, instType: InstitutionDebtType?): ImageVector {
-    if (category == DebtCategory.PERSONA) return Icons.Rounded.Person
+    if (category == DebtCategory.PERSONA) return SfIcons.Person
     return when (instType) {
-        InstitutionDebtType.TARJETA_CREDITO -> Icons.Rounded.CreditCard
-        InstitutionDebtType.MSI -> Icons.Rounded.ShoppingBag
-        InstitutionDebtType.CREDITO_AUTOMOTRIZ -> Icons.Rounded.DirectionsCar
-        InstitutionDebtType.PRESTAMO_PERSONAL -> Icons.Rounded.AccountBalance
-        InstitutionDebtType.OTRO, null -> Icons.Rounded.ReceiptLong
+        InstitutionDebtType.TARJETA_CREDITO -> SfIcons.CreditCard
+        InstitutionDebtType.MSI -> SfIcons.Bag
+        InstitutionDebtType.CREDITO_AUTOMOTRIZ -> SfIcons.Car
+        InstitutionDebtType.PRESTAMO_PERSONAL -> SfIcons.AccountBalance
+        InstitutionDebtType.OTRO, null -> SfIcons.Receipt
     }
 }
 
 fun paymentMethodIcon(method: PaymentMethod): ImageVector {
     return when (method) {
-        PaymentMethod.EFECTIVO -> Icons.Rounded.Payments
-        PaymentMethod.TRANSFERENCIA -> Icons.Rounded.SwapHoriz
-        PaymentMethod.TARJETA -> Icons.Rounded.CreditCard
+        PaymentMethod.EFECTIVO -> SfIcons.Banknote
+        PaymentMethod.TRANSFERENCIA -> SfIcons.Swap
+        PaymentMethod.TARJETA -> SfIcons.CreditCard
     }
 }
 
@@ -128,107 +112,37 @@ fun HeroSummaryCard(
     settledCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val semantic = MaterialTheme.debtColors
     val isReceivable = direction == DebtDirection.ME_DEBEN
-    val heroColors = if (isReceivable) {
-        listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF0F766E))
-    } else {
-        listOf(semantic.heroStart, semantic.heroMid, semantic.heroEnd)
-    }
-    val personasRatio = if (totalPending > 0.0) {
-        (personasPending / totalPending).toFloat().coerceIn(0f, 1f)
-    } else 0f
-    val institucionesRatio = if (totalPending > 0.0) {
-        (institucionesPending / totalPending).toFloat().coerceIn(0f, 1f)
-    } else 0f
-
     val overallProgress = if (totalOriginalActive > 0.0) {
         (totalPaidActive / totalOriginalActive).toFloat().coerceIn(0f, 1f)
     } else if (settledCount > 0) 1f else 0f
 
-    val animatedProgress by animateFloatAsState(
-        targetValue = overallProgress,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "hero_overall_progress",
-    )
-
-    val heroTint = if (isReceivable) Color(0xFF047857) else semantic.heroMid
-    LiquidGlassSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("hero_summary_card"),
-        shape = RoundedCornerShape(28.dp),
-        tintColor = heroTint,
-        selected = true,
-        elevation = 10.dp,
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-            ) {
-                Text(
-                    text = if (isReceivable) "Total por cobrar" else "Saldo total pendiente",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = semantic.heroTextSecondary,
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = Formatters.formatMxn(totalPending),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = semantic.heroTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "MXN",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = semantic.heroTextSecondary,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                }
-
-                if (totalPending > 0.0 || settledCount > 0) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.18f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(animatedProgress)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFF2DD4BF)),
-                            )
-                        }
-                        Text(
-                            text = "${(overallProgress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = semantic.heroTextPrimary,
-                        )
-                    }
-                }
-            }
-        }
+    val showProgress = totalPending > 0.0 || settledCount > 0
+    val countLabel = when (activeCount) {
+        0 -> if (isReceivable) "Al corriente" else "Sin pendientes"
+        1 -> "1 cuenta activa"
+        else -> "$activeCount cuentas activas"
     }
+
+    BitChordWalletHeroCard(
+        eyebrow = if (isReceivable) "Total por cobrar" else "Saldo total pendiente",
+        amountText = Formatters.formatMxn(totalPending),
+        currencySuffix = "MXN",
+        palette = if (isReceivable) DebtReceivableMeshPalette else DebtPayableMeshPalette,
+        trackKey = direction,
+        topEndIcon = if (isReceivable) SfIcons.ArrowDown else SfIcons.ArrowUp,
+        holderLine = countLabel,
+        holderDetail = if (showProgress && totalPaidActive > 0.0) {
+            (if (isReceivable) "Cobrado: " else "Abonado: ") + Formatters.formatMxn(totalPaidActive)
+        } else null,
+        trailingCaption = if (showProgress) (if (isReceivable) "Cobrado" else "Avance") else null,
+        trailingValue = if (showProgress) "${(overallProgress * 100).toInt()}%" else null,
+        progress = if (showProgress) overallProgress else null,
+        progressColor = if (isReceivable) Color(0xFF6EE7B7) else Color(0xFF2DD4BF),
+        animatedMesh = true,
+        compactHeight = 196.dp,
+        modifier = modifier.testTag("hero_summary_card"),
+    )
 }
 
 @Composable
@@ -319,7 +233,7 @@ fun OverdueAlertBanner(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ErrorOutline,
+                    imageVector = SfIcons.Error,
                     contentDescription = "Alerta de pago vencido",
                     tint = semantic.overdue,
                     modifier = Modifier.size(22.dp),
@@ -398,7 +312,7 @@ fun UpcomingPaymentCard(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (isUrgent) Icons.Rounded.WarningAmber else Icons.Rounded.Schedule,
+                            imageVector = if (isUrgent) SfIcons.Warning else SfIcons.Clock,
                             contentDescription = null,
                             tint = accentColor,
                             modifier = Modifier.size(13.dp),
@@ -537,7 +451,7 @@ fun DebtItemCard(
                 ) {
                     Icon(
                         imageVector = if (item.isSettled) {
-                            Icons.Rounded.CheckCircle
+                            SfIcons.CheckCircle
                         } else {
                             categoryIcon(debt.category, debt.institutionType)
                         },
@@ -711,7 +625,7 @@ fun GroupedDebtCard(
                 ) {
                     Icon(
                         imageVector = if (group.isAllSettled) {
-                            Icons.Rounded.CheckCircle
+                            SfIcons.CheckCircle
                         } else {
                             categoryIcon(group.category, group.items.firstOrNull()?.data?.debt?.institutionType)
                         },
@@ -757,7 +671,7 @@ fun GroupedDebtCard(
                         )
                     }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        imageVector = SfIcons.ChevronRight,
                         contentDescription = "Ver cuentas de ${group.displayName}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp),
@@ -822,7 +736,7 @@ fun EmptyDebtsState(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
+                    imageVector = SfIcons.CheckCircle,
                     contentDescription = "Sin pendientes",
                     tint = semantic.settled,
                     modifier = Modifier.size(44.dp),
@@ -890,7 +804,7 @@ fun DatePickerField(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.CalendarMonth,
+                imageVector = SfIcons.Calendar,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -913,7 +827,7 @@ fun DatePickerField(
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = SfIcons.Close,
                         contentDescription = "Quitar fecha",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

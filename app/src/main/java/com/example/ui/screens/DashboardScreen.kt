@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.icons.SfIcons
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -13,21 +14,31 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -36,16 +47,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -65,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,15 +94,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.ui.draw.clip
 import com.example.data.local.DebtDirection
 import com.example.data.sync.CloudSyncStatus
 import com.example.data.sync.CloudSyncSummary
 import com.example.util.Formatters
+import com.example.ui.components.BitChordFloatingTopChrome
+import com.example.ui.components.BitChordPageTitle
+import com.example.ui.components.BitChordTopCircleButton
+import com.example.ui.components.BottomFadeScrim
+import com.example.ui.components.FloatingBarsTapGuard
+import com.example.ui.components.GlassNavBar
+import com.example.ui.components.GlassNavTab
+import com.example.ui.components.TopBarAccountButton
+import com.example.data.update.AppUpdateChecker
+import com.example.ui.components.TopBarContentGap
+import com.example.ui.components.UpdateAvailableAction
+import com.example.ui.components.floatingtabbar.FloatingTabBarInlineBehavior
+import com.example.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
+import com.example.ui.components.topBarTotalHeight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.example.ui.components.DebtItemCard
 import com.example.ui.components.EmptyDebtsState
 import com.example.ui.components.GroupedDebtCard
@@ -111,12 +126,9 @@ import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.OverdueAlertBanner
 import com.example.ui.components.UpcomingPaymentCard
 import com.example.ui.components.paymentMethodIcon
-import com.example.ui.components.liquid.LiquidBottomTab
-import com.example.ui.components.liquid.LiquidBottomTabs
-import com.example.ui.components.liquid.LiquidButton
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.example.ui.components.backdrop.backdrops.layerBackdrop
+import com.example.ui.components.backdrop.backdrops.rememberCombinedBackdrop
+import com.example.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.theme.debtColors
 import com.example.ui.viewmodel.CreditorDebtGroup
 import com.example.ui.viewmodel.DashboardUiState
@@ -129,11 +141,14 @@ import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.math.sin
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(
     uiState: DashboardUiState,
     cloudSync: CloudSyncSummary,
+    userAvatarUrl: String? = null,
+    updateAvailable: AppUpdateChecker.UpdateInfo? = null,
+    onOpenUpdateDialog: () -> Unit = {},
     onSelectDirection: (DebtDirection) -> Unit,
     onSelectFilter: (DebtFilter) -> Unit,
     onDebtClick: (Long) -> Unit,
@@ -149,335 +164,271 @@ fun DashboardScreen(
     val glassSurfaceColor = if (isLightTheme) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f)
     var showSettledSheet by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.systemBars,
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
-                title = {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                },
-                actions = {
-                    if (backdrop != null) {
-                        LiquidButton(
-                            onClick = onSettingsClick,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .testTag("settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.action_settings),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onSettingsClick,
-                            modifier = Modifier.testTag("settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.action_settings),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            val fabAccent = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
-            if (backdrop != null) {
-                LiquidButton(
-                    onClick = { onAddDebtClick(uiState.selectedDirection) },
-                    backdrop = backdrop,
-                    tint = fabAccent,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .testTag("fab_new_debt"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = if (isReceivable) "Nuevo cobro" else stringResource(R.string.action_new_debt),
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            } else {
-                ExtendedFloatingActionButton(
-                    onClick = { onAddDebtClick(uiState.selectedDirection) },
-                    containerColor = fabAccent,
-                    contentColor = Color.White,
-                    modifier = Modifier.testTag("fab_new_debt"),
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = {},
-                )
-            }
-        },
-    ) { innerPadding ->
-        if (uiState.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
-            return@Scaffold
-        }
+    val hazeState = remember { HazeState() }
+    val screenBackdrop = rememberLayerBackdrop()
+    val tabScrollConnection = rememberFloatingTabBarScrollConnection(
+        scrollThreshold = 50.dp,
+        inlineBehavior = FloatingTabBarInlineBehavior.OnScrollDown,
+    )
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topInset = topBarTotalHeight() + TopBarContentGap
 
-        Column(
+    if (uiState.isLoading) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
+
+    val directionTabs = remember {
+        DebtDirection.entries.map { dir ->
+            GlassNavTab(
+                label = dir.displayName,
+                icon = if (dir == DebtDirection.ME_DEBEN) SfIcons.ArrowDown else SfIcons.ArrowUp,
+            )
+        }
+    }
+    val addTab = remember(isReceivable) {
+        GlassNavTab(
+            label = if (isReceivable) "Cobro" else "Agregar",
+            icon = SfIcons.Add,
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(screenBackdrop)
+                .hazeSource(hazeState),
         ) {
-            // Exact Kyant0 LiquidBottomTabs outside LazyColumn so the 78dp lens never clips at the top/sides
-            if (backdrop != null) {
-                LiquidBottomTabs(
-                    selectedTabIndex = { DebtDirection.entries.indexOf(uiState.selectedDirection) },
-                    onTabSelected = { index ->
-                        DebtDirection.entries.getOrNull(index)?.let(onSelectDirection)
-                    },
-                    backdrop = backdrop,
-                    tabsCount = DebtDirection.entries.size,
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 36.dp, vertical = 10.dp)
-                        .testTag("direction_segmented_row"),
-                ) {
-                    DebtDirection.entries.forEach { dir ->
-                        LiquidBottomTab(
-                            onClick = { onSelectDirection(dir) },
-                            modifier = Modifier.testTag("direction_tab_${dir.name.lowercase()}"),
-                        ) {
-                            val tabContentColor = LocalContentColor.current
-                            Icon(
-                                imageVector = if (dir == DebtDirection.ME_DEBEN) {
-                                    Icons.Rounded.ArrowDownward
-                                } else {
-                                    Icons.Rounded.ArrowUpward
-                                },
-                                contentDescription = null,
-                                tint = tabContentColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                text = dir.displayName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = tabContentColor,
-                            )
-                        }
-                    }
-                }
-            }
-
-            LazyColumn(
+            val minScrollHeight = maxHeight + 1.dp
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 6.dp,
-                    bottom = 104.dp,
-                ),
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.TopCenter)
+                    .nestedScroll(tabScrollConnection)
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = minScrollHeight)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset,
+                        bottom = navBottom + 104.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                BitChordPageTitle(text = stringResource(R.string.app_name))
 
-                // 1. Hero Summary Card (smooth AGSL-safe fade on Yo debo <-> Me deben)
-                item(key = "hero_summary") {
-                    AnimatedContent(
-                        targetState = uiState.selectedDirection,
-                        transitionSpec = {
-                            fadeIn(tween(220)).togetherWith(fadeOut(tween(180)))
-                        },
-                        label = "hero_direction_transition",
-                    ) { dir ->
-                        HeroSummaryCard(
-                            direction = dir,
-                            totalPending = uiState.totalPending,
-                            personasPending = uiState.personasPending,
-                            institucionesPending = uiState.institucionesPending,
-                            totalOriginalActive = uiState.totalOriginalActive,
-                            totalPaidActive = uiState.totalPaidActive,
-                            activeCount = uiState.activeCount,
-                            settledCount = uiState.settledCount,
-                        )
-                    }
-                }
+                // 1. Hero Summary Card (verbatim BitChord ReplayCreditCard + live crossfading MeshGradient)
+                HeroSummaryCard(
+                    direction = uiState.selectedDirection,
+                    totalPending = uiState.totalPending,
+                    personasPending = uiState.personasPending,
+                    institucionesPending = uiState.institucionesPending,
+                    totalOriginalActive = uiState.totalOriginalActive,
+                    totalPaidActive = uiState.totalPaidActive,
+                    activeCount = uiState.activeCount,
+                    settledCount = uiState.settledCount,
+                )
 
                 // 2. Overdue Alert Banner
                 if (uiState.overdueItems.isNotEmpty()) {
-                    item(key = "overdue_banner") {
-                        val firstOverdue = uiState.overdueItems.first()
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                        ) {
-                            OverdueAlertBanner(
-                                overdueCount = uiState.overdueItems.size,
-                                firstOverdueName = firstOverdue.data.debt.creditorName,
-                                firstOverdueStatus = firstOverdue.schedule.statusLabel,
-                                onClick = { onDebtClick(firstOverdue.data.debt.id) },
-                            )
-                        }
+                    val firstOverdue = uiState.overdueItems.first()
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        OverdueAlertBanner(
+                            overdueCount = uiState.overdueItems.size,
+                            firstOverdueName = firstOverdue.data.debt.creditorName,
+                            firstOverdueStatus = firstOverdue.schedule.statusLabel,
+                            onClick = { onDebtClick(firstOverdue.data.debt.id) },
+                        )
                     }
                 }
 
                 // 3. Upcoming Payments (Next 7-15 days)
                 if (uiState.upcomingItems.isNotEmpty()) {
-                    item(key = "upcoming_section") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (isReceivable) "Próximos cobros" else stringResource(R.string.dashboard_upcoming_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                Text(
-                                    text = stringResource(R.string.dashboard_upcoming_subtitle),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (isReceivable) "Próximos cobros" else stringResource(R.string.dashboard_upcoming_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = stringResource(R.string.dashboard_upcoming_subtitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(end = 4.dp),
-                            ) {
-                                items(
-                                    items = uiState.upcomingItems,
-                                    key = { "upcoming_${it.data.debt.id}" },
-                                ) { displayItem ->
-                                    UpcomingPaymentCard(
-                                        item = displayItem.data,
-                                        schedule = displayItem.schedule,
-                                        onClick = { onDebtClick(displayItem.data.debt.id) },
-                                    )
-                                }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(end = 4.dp),
+                        ) {
+                            items(
+                                items = uiState.upcomingItems,
+                                key = { "upcoming_${it.data.debt.id}" },
+                            ) { displayItem ->
+                                UpcomingPaymentCard(
+                                    item = displayItem.data,
+                                    schedule = displayItem.schedule,
+                                    onClick = { onDebtClick(displayItem.data.debt.id) },
+                                )
                             }
                         }
                     }
                 }
 
                 // 4. Accounts Zone (active accounts only + discreet "Liquidadas >" access when any exist)
-                item(key = "dashboard_accounts_zone") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (uiState.groupedDebts.isNotEmpty() || uiState.settledItems.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (isReceivable) "Cobros" else "Cuentas",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                if (uiState.settledItems.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable { showSettledSheet = true }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                            .testTag("open_settled_sheet"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Text(
-                                            text = if (isReceivable) "Cobradas" else "Liquidadas",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (uiState.groupedDebts.isEmpty()) {
-                            val (emptyTitle, emptySubtitle) = if (isReceivable) {
-                                "Sin cuentas por cobrar" to
-                                    "Toca el botón + para registrar dinero que prestaste."
-                            } else {
-                                stringResource(R.string.empty_state_title) to
-                                    stringResource(R.string.empty_state_subtitle)
-                            }
-                            EmptyDebtsState(
-                                title = emptyTitle,
-                                subtitle = emptySubtitle,
-                            )
-                        } else {
-                            StackedDashboardDebtsCarousel(
-                                groups = uiState.groupedDebts,
-                                onDebtClick = onDebtClick,
-                                onGroupClick = onGroupClick,
-                            )
-                        }
-                    }
-                }
-
-                // 5. Recent Activity Zone (generous 28dp visual break + compact secondary cards)
-                if (uiState.recentActivity.isNotEmpty()) {
-                    item(key = "recent_activity_zone") {
-                        Column(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (uiState.groupedDebts.isNotEmpty() || uiState.settledItems.isNotEmpty()) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Actividad reciente",
+                                text = if (isReceivable) "Cobros" else "Cuentas",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = 2.dp),
                             )
-                            RecentActivityCard(
-                                items = uiState.recentActivity.take(4),
-                                onItemClick = onDebtClick,
-                            )
+                            if (uiState.settledItems.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { showSettledSheet = true }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("open_settled_sheet"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = if (isReceivable) "Cobradas" else "Liquidadas",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Icon(
+                                        imageVector = SfIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
+                    }
+
+                    if (uiState.groupedDebts.isEmpty()) {
+                        val (emptyTitle, emptySubtitle) = if (isReceivable) {
+                            "Sin cuentas por cobrar" to
+                                "Toca el botón + para registrar dinero que prestaste."
+                        } else {
+                            stringResource(R.string.empty_state_title) to
+                                stringResource(R.string.empty_state_subtitle)
+                        }
+                        EmptyDebtsState(
+                            title = emptyTitle,
+                            subtitle = emptySubtitle,
+                        )
+                    } else {
+                        StackedDashboardDebtsCarousel(
+                            groups = uiState.groupedDebts,
+                            onDebtClick = onDebtClick,
+                            onGroupClick = onGroupClick,
+                        )
+                    }
+                }
+
+                // 5. Recent Activity Zone
+                if (uiState.recentActivity.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Actividad reciente",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(start = 2.dp),
+                        )
+                        RecentActivityCard(
+                            items = uiState.recentActivity.take(15),
+                            onItemClick = onDebtClick,
+                        )
                     }
                 }
             }
         }
+
+        BitChordFloatingTopChrome(
+            hazeState = hazeState,
+            backdrop = screenBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            actions = {
+                updateAvailable?.let { update ->
+                    UpdateAvailableAction(
+                        version = update.version,
+                        onClick = onOpenUpdateDialog,
+                        modifier = Modifier.testTag("update_available_button"),
+                    )
+                }
+                TopBarAccountButton(
+                    avatarUrl = userAvatarUrl,
+                    contentDescription = stringResource(R.string.action_settings),
+                    onClick = onSettingsClick,
+                    modifier = Modifier.testTag("settings_button"),
+                )
+            },
+        )
+
+        BottomFadeScrim(
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        FloatingBarsTapGuard(
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        // Exact verbatim BitChord GlassNavBar (FloatingTabBar + GlassSelectionPill + SharedTransitionLayout)
+        CompositionLocalProvider(LocalLiquidBackdrop provides screenBackdrop) {
+            GlassNavBar(
+                tabs = directionTabs,
+                selectedIndex = DebtDirection.entries.indexOf(uiState.selectedDirection).coerceAtLeast(0),
+                onTabSelected = { index ->
+                    DebtDirection.entries.getOrNull(index)?.let(onSelectDirection)
+                },
+                standaloneAction = addTab,
+                onStandaloneActionClick = { onAddDebtClick(uiState.selectedDirection) },
+                scrollConnection = tabScrollConnection,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .testTag("direction_segmented_row"),
+            )
+        }
     }
 
     if (showSettledSheet && uiState.settledItems.isNotEmpty()) {
-        LiquidBottomSheetOverlay(onDismiss = { showSettledSheet = false }) {
+        LiquidBottomSheetOverlay(onDismiss = { showSettledSheet = false }, hazeState = hazeState) {
             Text(
                 text = if (isReceivable) "Cuentas cobradas" else "Cuentas liquidadas",
                 style = MaterialTheme.typography.headlineSmall,
@@ -514,7 +465,7 @@ fun DashboardScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
+                                    imageVector = SfIcons.CheckCircle,
                                     contentDescription = null,
                                     tint = semantic.settled,
                                     modifier = Modifier.size(18.dp),

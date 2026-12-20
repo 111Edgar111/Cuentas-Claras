@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.icons.SfIcons
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -13,9 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,9 +43,11 @@ import com.example.ui.components.DatePickerField
 import com.example.ui.components.GlassPillChip
 import com.example.ui.components.GlassTextField
 import com.example.ui.components.LiquidBottomSheetOverlay
+import com.example.ui.components.LocalAppHazeState
 import com.example.ui.components.LocalLiquidBackdrop
+import dev.chrisbanes.haze.HazeState
 import com.example.ui.components.MxDatePickerDialog
-import com.example.ui.components.liquid.LiquidButton
+import com.example.ui.components.BitChordPillButton
 import com.example.ui.components.paymentMethodIcon
 import com.example.ui.theme.debtColors
 import com.example.util.Formatters
@@ -63,6 +64,7 @@ fun PaymentBottomSheet(
     onSave: (PaymentEntity) -> Unit,
     onDelete: (() -> Unit)? = null,
     selectableDebts: List<DebtWithPayments> = emptyList(),
+    hazeState: HazeState? = LocalAppHazeState.current,
 ) {
     val semantic = MaterialTheme.debtColors
     val backdrop = LocalLiquidBackdrop.current
@@ -117,7 +119,7 @@ fun PaymentBottomSheet(
         activeDebt.remainingBalance
     }
 
-    LiquidBottomSheetOverlay(onDismiss = onDismiss) {
+    LiquidBottomSheetOverlay(onDismiss = onDismiss, hazeState = hazeState) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,7 +142,7 @@ fun PaymentBottomSheet(
                     modifier = Modifier.testTag("delete_payment_in_sheet"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Delete,
+                        imageVector = SfIcons.Delete,
                         contentDescription = "Eliminar abono",
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(22.dp),
@@ -166,7 +168,7 @@ fun PaymentBottomSheet(
                         label = optionLabel,
                         selected = isSelected,
                         onClick = { selectedDebtId = option.debt.id },
-                        icon = if (isSelected) Icons.Rounded.Check else null,
+                        icon = if (isSelected) SfIcons.Check else null,
                         selectedColor = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("select_debt_chip_${option.debt.id}"),
                     )
@@ -312,7 +314,7 @@ fun PaymentBottomSheet(
                                     noteText = "Mensualidad $monthNum de $totalMonths"
                                 }
                             },
-                            icon = if (isSelected) Icons.Rounded.Check else null,
+                            icon = if (isSelected) SfIcons.Check else null,
                             selectedColor = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -363,62 +365,33 @@ fun PaymentBottomSheet(
                 .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (backdrop != null) {
-                LiquidButton(
-                    onClick = onDismiss,
-                    backdrop = backdrop,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
-                ) {
-                    Text(
-                        text = "Cancelar",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                LiquidButton(
-                    onClick = saveAction,
-                    backdrop = backdrop,
-                    tint = saveTint,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("save_payment_button"),
-                ) {
-                    Text(
-                        text = saveLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-            } else {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                ) {
-                    Text("Cancelar", fontWeight = FontWeight.Medium)
-                }
-                Button(
-                    onClick = saveAction,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("save_payment_button"),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = saveTint,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(text = saveLabel, fontWeight = FontWeight.Bold)
-                }
+            BitChordPillButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp),
+            ) {
+                Text(
+                    text = "Cancelar",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            BitChordPillButton(
+                onClick = saveAction,
+                tint = saveTint,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .testTag("save_payment_button"),
+            ) {
+                Text(
+                    text = saveLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (saveTint.luminance() > 0.55f) Color.Black else Color.White,
+                )
             }
         }
     }

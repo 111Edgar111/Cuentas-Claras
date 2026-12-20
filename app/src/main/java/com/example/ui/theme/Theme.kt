@@ -1,7 +1,7 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -12,6 +12,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppThemeMode
+import com.example.ui.components.ContinuousCornerShape
+import com.example.ui.components.rememberIosOverscrollFactory
 
 private val LightColorScheme = lightColorScheme(
     primary = LightPrimary,
@@ -68,11 +70,11 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = ContinuousCornerShape(10.dp),
+    small = ContinuousCornerShape(14.dp),
+    medium = ContinuousCornerShape(18.dp),
+    large = ContinuousCornerShape(24.dp),
+    extraLarge = ContinuousCornerShape(30.dp),
 )
 
 val LocalDebtSemanticColors = staticCompositionLocalOf { LightDebtSemanticColors }
@@ -95,8 +97,15 @@ fun CuentasClarasTheme(
 
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val semanticColors = if (darkTheme) DarkDebtSemanticColors else LightDebtSemanticColors
+    val iosOverscrollFactory = rememberIosOverscrollFactory()
 
-    CompositionLocalProvider(LocalDebtSemanticColors provides semanticColors) {
+    // Verbatim BitChord status bar glyph tinting (dark glyphs on pure white, light glyphs on OLED black)
+    StatusBarIcons(dark = !darkTheme)
+
+    CompositionLocalProvider(
+        LocalDebtSemanticColors provides semanticColors,
+        LocalOverscrollFactory provides iosOverscrollFactory,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,

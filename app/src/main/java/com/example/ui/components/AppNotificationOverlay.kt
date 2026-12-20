@@ -1,4 +1,5 @@
 package com.example.ui.components
+import com.example.ui.icons.SfIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -16,10 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +88,7 @@ fun AppNotificationOverlay(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
+                            imageVector = if (isError) SfIcons.Error else SfIcons.Warning,
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(22.dp),
@@ -132,7 +129,7 @@ fun AppNotificationOverlay(
                             modifier = Modifier.size(32.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = SfIcons.Close,
                                 contentDescription = "Cerrar aviso",
                                 tint = fg,
                                 modifier = Modifier.size(18.dp),

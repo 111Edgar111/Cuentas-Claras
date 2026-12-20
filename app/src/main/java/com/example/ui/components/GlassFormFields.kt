@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,12 +82,10 @@ fun GlassTextField(
         }
     }
 
-    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
     val containerColor by animateColorAsState(
         targetValue = when {
-            isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.30f)
-            isFocused -> if (isLight) Color(0xFFF8FAFC).copy(alpha = 0.86f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
-            else -> if (isLight) Color(0xFFF1F5F9).copy(alpha = 0.58f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+            isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.surface
         },
         animationSpec = tween(150),
         label = "glass_field_bg",
@@ -94,13 +93,13 @@ fun GlassTextField(
     val borderColor by animateColorAsState(
         targetValue = when {
             isError -> MaterialTheme.colorScheme.error
-            isFocused -> MaterialTheme.colorScheme.primary
-            else -> if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+            isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else -> Color.Transparent
         },
         animationSpec = tween(150),
         label = "glass_field_border",
     )
-    val borderWidth = if (isFocused || isError) 1.5.dp else 1.dp
+    val borderWidth = if (isFocused || isError) 1.dp else 0.dp
 
     Column(
         modifier = modifier
@@ -135,10 +134,13 @@ fun GlassTextField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = if (minLines > 1) 76.dp else 50.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .defaultMinSize(minHeight = if (minLines > 1) 76.dp else 44.dp)
+                        .clip(ContinuousCornerShape(11.dp))
                         .background(containerColor)
-                        .border(borderWidth, borderColor, RoundedCornerShape(14.dp))
+                        .then(
+                            if (borderWidth > 0.dp) Modifier.border(borderWidth, borderColor, ContinuousCornerShape(11.dp))
+                            else Modifier,
+                        )
                         .padding(
                             horizontal = 14.dp,
                             vertical = if (minLines > 1) 12.dp else 13.dp,
@@ -214,24 +216,28 @@ fun GlassPillChip(
     )
     val bgColor by animateColorAsState(
         targetValue = if (selected) {
-            selectedColor.copy(alpha = if (isLight) 0.16f else 0.28f)
+            selectedColor
         } else {
-            if (isLight) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.surfaceVariant
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "pill_bg",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
-            selectedColor.copy(alpha = 0.65f)
+            Color.Transparent
         } else {
-            if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+            if (isLight) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.10f)
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "pill_border",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) selectedColor else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) {
+            if (selectedColor.luminance() > 0.55f) Color.Black else Color.White
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "pill_fg",
     )
@@ -250,7 +256,7 @@ fun GlassPillChip(
             ),
         shape = CircleShape,
         color = bgColor,
-        border = BorderStroke(if (selected) 1.25.dp else 1.dp, borderColor),
+        border = BorderStroke(0.5.dp, borderColor),
     ) {
         Row(
             modifier = Modifier

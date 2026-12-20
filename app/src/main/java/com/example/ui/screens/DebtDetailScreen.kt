@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.ui.icons.SfIcons
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -6,42 +7,40 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +75,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -89,11 +89,25 @@ import com.example.data.local.DebtWithPayments
 import com.example.data.local.PaymentEntity
 import com.example.ui.components.LiquidAlertDialog
 import com.example.ui.components.LiquidGlassBackdrop
+import com.example.ui.components.BitChordFloatingTopChrome
+import com.example.ui.components.BitChordPageTitle
+import com.example.ui.components.BitChordTopActionsPill
+import com.example.ui.components.BitChordTopCircleButton
+import com.example.ui.components.BitChordWalletHeroCard
+import com.example.ui.components.DebtPayableMeshPalette
+import com.example.ui.components.DebtReceivableMeshPalette
+import com.example.ui.components.DebtSettledMeshPalette
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
+import com.example.ui.components.TopBarContentGap
+import com.example.ui.components.topBarTotalHeight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.example.ui.components.backdrop.backdrops.layerBackdrop
+import com.example.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.components.PaymentSuccessOverlay
 import com.example.ui.components.categoryIcon
-import com.example.ui.components.liquid.LiquidButton
+import com.example.ui.components.BitChordPillButton
 import com.example.ui.components.paymentMethodIcon
 import com.example.ui.theme.debtColors
 import com.example.util.DebtScheduleCalculator
@@ -106,7 +120,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.math.sin
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DebtDetailScreen(
     debtWithPayments: DebtWithPayments?,
@@ -128,96 +142,15 @@ fun DebtDetailScreen(
     var celebratedSettled by remember { mutableStateOf(false) }
 
     val backdrop = LocalLiquidBackdrop.current
-    Scaffold(
-        contentWindowInsets = WindowInsets.systemBars,
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
-                navigationIcon = {
-                    if (backdrop != null) {
-                        LiquidButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .padding(start = 12.dp, end = 8.dp)
-                                .testTag("detail_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("detail_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                            )
-                        }
-                    }
-                },
-                title = {
-                    Text(
-                        text = debtWithPayments?.debt?.creditorName ?: "Detalle de deuda",
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                actions = {
-                    if (debtWithPayments != null) {
-                        IconButton(
-                            onClick = {
-                                onAddDebtForCreditor(
-                                    debtWithPayments.debt.direction,
-                                    debtWithPayments.debt.category,
-                                    debtWithPayments.debt.creditorName,
-                                )
-                            },
-                            modifier = Modifier.testTag("add_debt_same_person_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Agregar otra deuda",
-                            )
-                        }
-                        IconButton(
-                            onClick = { onEditDebt(debtWithPayments.debt.id) },
-                            modifier = Modifier.testTag("edit_debt_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "Editar deuda",
-                            )
-                        }
-                        IconButton(
-                            onClick = { showDeleteDebtDialog = true },
-                            modifier = Modifier.testTag("delete_debt_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = "Eliminar deuda",
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
+    val hazeState = remember { HazeState() }
+    val screenBackdrop = rememberLayerBackdrop()
+    val topInset = topBarTotalHeight() + TopBarContentGap
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
         if (debtWithPayments == null) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -226,179 +159,88 @@ fun DebtDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            return@Scaffold
-        }
+        } else {
+            val debt = debtWithPayments.debt
+            val isReceivable = debt.direction == DebtDirection.ME_DEBEN
+            val schedule = remember(debtWithPayments) { DebtScheduleCalculator.calculate(debtWithPayments) }
 
-        val debt = debtWithPayments.debt
-        val isReceivable = debt.direction == DebtDirection.ME_DEBEN
-        val schedule = remember(debtWithPayments) { DebtScheduleCalculator.calculate(debtWithPayments) }
+            val accentColor = when {
+                debtWithPayments.isSettled || isReceivable -> semantic.settled
+                debt.category == DebtCategory.PERSONA -> semantic.person
+                else -> semantic.institution
+            }
+            val accentContainer = when {
+                debtWithPayments.isSettled || isReceivable -> semantic.settledContainer
+                debt.category == DebtCategory.PERSONA -> semantic.personContainer
+                else -> semantic.institutionContainer
+            }
+            val onAccentContainer = when {
+                debtWithPayments.isSettled || isReceivable -> semantic.onSettledContainer
+                debt.category == DebtCategory.PERSONA -> semantic.onPersonContainer
+                else -> semantic.onInstitutionContainer
+            }
 
-        val accentColor = when {
-            debtWithPayments.isSettled || isReceivable -> semantic.settled
-            debt.category == DebtCategory.PERSONA -> semantic.person
-            else -> semantic.institution
-        }
-        val accentContainer = when {
-            debtWithPayments.isSettled || isReceivable -> semantic.settledContainer
-            debt.category == DebtCategory.PERSONA -> semantic.personContainer
-            else -> semantic.institutionContainer
-        }
-        val onAccentContainer = when {
-            debtWithPayments.isSettled || isReceivable -> semantic.onSettledContainer
-            debt.category == DebtCategory.PERSONA -> semantic.onPersonContainer
-            else -> semantic.onInstitutionContainer
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .background(MaterialTheme.colorScheme.background)
+                    .layerBackdrop(screenBackdrop)
+                    .hazeSource(hazeState),
             ) {
-                // 1. Balance Overview Card (Liquid Glass)
-                item(key = "balance_header") {
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = debtWithPayments.progress,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "detail_progress",
-                    )
+                val minScrollHeight = maxHeight + 1.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp)
+                        .align(Alignment.TopCenter)
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = minScrollHeight)
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = topInset,
+                            bottom = navBottom + 28.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                BitChordPageTitle(text = debt.creditorName)
+                // 1. Verbatim BitChord ReplayCreditCard + MeshGradient Hero
+                run {
                     val animatedBalance by animateFloatAsState(
                         targetValue = debtWithPayments.remainingBalance.toFloat(),
                         animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
                         label = "detail_balance_counter",
                     )
-
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(26.dp),
-                        tintColor = accentColor,
-                        elevation = 8.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = categoryIcon(debt.category, debt.institutionType),
-                                        contentDescription = null,
-                                        tint = accentColor,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = if (isReceivable) "Por cobrar" else "Por pagar",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = onAccentContainer,
-                                    )
-                                }
-
-                                val badgeColor = when (schedule.urgency) {
-                                    PaymentUrgency.OVERDUE -> semantic.overdueContainer
-                                    PaymentUrgency.SETTLED -> semantic.settled.copy(alpha = 0.18f)
-                                    PaymentUrgency.DUE_TODAY, PaymentUrgency.UPCOMING_7_DAYS ->
-                                        semantic.upcomingContainer
-                                    else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
-                                }
-                                val badgeTextColor = when (schedule.urgency) {
-                                    PaymentUrgency.OVERDUE -> semantic.onOverdueContainer
-                                    PaymentUrgency.SETTLED -> semantic.onSettledContainer
-                                    PaymentUrgency.DUE_TODAY, PaymentUrgency.UPCOMING_7_DAYS ->
-                                        semantic.onUpcomingContainer
-                                    else -> onAccentContainer
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = badgeColor,
-                                ) {
-                                    Text(
-                                        text = schedule.statusLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = badgeTextColor,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-
-                            if (debt.title.isNotBlank()) {
-                                Text(
-                                    text = debt.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = onAccentContainer,
-                                )
-                            }
-
-                            Column {
-                                Text(
-                                    text = if (debtWithPayments.isSettled) "¡Deuda liquidada!" else "Saldo restante",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = onAccentContainer.copy(alpha = 0.8f),
-                                )
-                                Text(
-                                    text = "${Formatters.formatMxn(animatedBalance.toDouble())} MXN",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = onAccentContainer,
-                                )
-                            }
-
-                            // Progress bar
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth(animatedProgress)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(accentColor)
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = (if (isReceivable) "Cobrado: " else "Abonado: ") + Formatters.formatMxn(debtWithPayments.totalPaid),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = onAccentContainer,
-                                    )
-                                    Text(
-                                        text = "${(debtWithPayments.progress * 100).toInt()}% de ${Formatters.formatMxnCompact(debt.totalAmount)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = onAccentContainer,
-                                    )
-                                }
-                            }
-                        }
+                    val cardPalette = when {
+                        debtWithPayments.isSettled -> DebtSettledMeshPalette
+                        isReceivable -> DebtReceivableMeshPalette
+                        else -> DebtPayableMeshPalette
                     }
+                    BitChordWalletHeroCard(
+                        eyebrow = when {
+                            debtWithPayments.isSettled -> "¡Deuda liquidada!"
+                            isReceivable -> "Por cobrar"
+                            else -> "Saldo restante"
+                        },
+                        amountText = Formatters.formatMxn(animatedBalance.toDouble()),
+                        currencySuffix = "MXN",
+                        palette = cardPalette,
+                        trackKey = debt.id,
+                        topEndBadge = schedule.statusLabel,
+                        subtitle = debt.title.takeIf { it.isNotBlank() },
+                        holderLine = debt.creditorName,
+                        holderDetail = (if (isReceivable) "Cobrado: " else "Abonado: ") +
+                            Formatters.formatMxn(debtWithPayments.totalPaid),
+                        trailingCaption = "De ${Formatters.formatMxnCompact(debt.totalAmount)}",
+                        trailingValue = "${(debtWithPayments.progress * 100).toInt()}%",
+                        progress = debtWithPayments.progress,
+                        progressColor = if (debtWithPayments.isSettled || isReceivable) Color(0xFF6EE7B7) else Color(0xFF2DD4BF),
+                        animatedMesh = false,
+                    )
                 }
 
                 // 2. Prominent Registrar Abono Button
-                item(key = "register_payment_cta") {
+                run {
                     if (debtWithPayments.isSettled) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -414,7 +256,7 @@ fun DebtDetailScreen(
                                 horizontalArrangement = Arrangement.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
+                                    imageVector = SfIcons.CheckCircle,
                                     contentDescription = null,
                                     tint = semantic.settled,
                                 )
@@ -428,59 +270,30 @@ fun DebtDetailScreen(
                             }
                         }
                     } else {
-                        if (backdrop != null) {
-                            LiquidButton(
-                                onClick = {
-                                    editingPayment = null
-                                    preselectedInstallment = null
-                                    showPaymentSheet = true
-                                },
-                                backdrop = backdrop,
-                                tint = accentColor,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("register_payment_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                )
-                                Text(
-                                    text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                )
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    editingPayment = null
-                                    preselectedInstallment = null
-                                    showPaymentSheet = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("register_payment_button"),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accentColor,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                )
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text(
-                                    text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
+                        val ctaFg = if (accentColor.luminance() > 0.55f) Color.Black else Color.White
+                        BitChordPillButton(
+                            onClick = {
+                                editingPayment = null
+                                preselectedInstallment = null
+                                showPaymentSheet = true
+                            },
+                            tint = accentColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("register_payment_button"),
+                        ) {
+                            Icon(
+                                imageVector = SfIcons.Add,
+                                contentDescription = null,
+                                tint = ctaFg,
+                            )
+                            Text(
+                                text = if (isReceivable) "Registrar Cobro" else "Registrar Abono",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ctaFg,
+                            )
                         }
                     }
                 }
@@ -493,7 +306,7 @@ fun DebtDetailScreen(
                         .filter { it.installmentNumber != null }
                         .associateBy { it.installmentNumber!! }
 
-                    item(key = "installments_card") {
+                    run {
                         LiquidGlassSurface(
                             shape = RoundedCornerShape(22.dp),
                             elevation = 5.dp,
@@ -587,7 +400,7 @@ fun DebtDetailScreen(
                                                         horizontalArrangement = Arrangement.Center,
                                                     ) {
                                                         Icon(
-                                                            imageVector = if (isPaid) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                            imageVector = if (isPaid) SfIcons.CheckCircle else SfIcons.Circle,
                                                             contentDescription = null,
                                                             tint = if (isPaid) semantic.settled else MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(15.dp),
@@ -615,7 +428,7 @@ fun DebtDetailScreen(
                 }
 
                 // 4. Debt Metadata Details Card
-                item(key = "details_card") {
+                run {
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(22.dp),
                         elevation = 5.dp,
@@ -686,57 +499,111 @@ fun DebtDetailScreen(
                 }
 
                 // 5. Payment History Section
-                item(key = "history_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Historial de movimientos",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "${debtWithPayments.payments.size} abonos",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Historial de movimientos",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "${debtWithPayments.payments.size} abonos",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 if (debtWithPayments.sortedPayments.isEmpty()) {
-                    item(key = "history_empty") {
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = 4.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Aún no has registrado abonos para esta deuda. Toca \"Registrar Abono\" cuando realices tu primer pago.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Aún no has registrado abonos para esta deuda. Toca \"Registrar Abono\" cuando realices tu primer pago.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
                     }
                 } else {
                     val paymentsList = debtWithPayments.sortedPayments
-                    item(key = "history_stack") {
-                        StackedPaymentsCarousel(
-                            payments = paymentsList,
-                            onSelectPayment = { payment ->
-                                editingPayment = payment
-                                preselectedInstallment = null
-                                showPaymentSheet = true
-                            },
-                        )
-                    }
+                    StackedPaymentsCarousel(
+                        payments = paymentsList,
+                        onSelectPayment = { payment ->
+                            editingPayment = payment
+                            preselectedInstallment = null
+                            showPaymentSheet = true
+                        },
+                    )
                 }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
+                Spacer(modifier = Modifier.height(16.dp))
+                }
             }
         }
+
+        BitChordFloatingTopChrome(
+            hazeState = hazeState,
+            backdrop = screenBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            navigationIcon = {
+                BitChordTopCircleButton(
+                    icon = SfIcons.ArrowBack,
+                    contentDescription = "Regresar",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("detail_back_button"),
+                )
+            },
+            actions = {
+                if (debtWithPayments != null) {
+                    BitChordTopActionsPill {
+                        IconButton(
+                            onClick = {
+                                onAddDebtForCreditor(
+                                    debtWithPayments.debt.direction,
+                                    debtWithPayments.debt.category,
+                                    debtWithPayments.debt.creditorName,
+                                )
+                            },
+                            modifier = Modifier.testTag("add_debt_same_person_button"),
+                        ) {
+                            Icon(
+                                imageVector = SfIcons.Add,
+                                contentDescription = "Agregar otra deuda",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { onEditDebt(debtWithPayments.debt.id) },
+                            modifier = Modifier.testTag("edit_debt_button"),
+                        ) {
+                            Icon(
+                                imageVector = SfIcons.Edit,
+                                contentDescription = "Editar deuda",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { showDeleteDebtDialog = true },
+                            modifier = Modifier.testTag("delete_debt_button"),
+                        ) {
+                            Icon(
+                                imageVector = SfIcons.Delete,
+                                contentDescription = "Eliminar deuda",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 
     if (showPaymentSheet && debtWithPayments != null) {
@@ -769,12 +636,14 @@ fun DebtDetailScreen(
                     paymentToDelete = payment
                 }
             },
+            hazeState = hazeState,
         )
     }
 
     PaymentSuccessOverlay(
         amount = celebratedAmount,
         isSettled = celebratedSettled,
+        hazeState = hazeState,
         onFinished = { celebratedAmount = null },
     )
 
@@ -782,6 +651,7 @@ fun DebtDetailScreen(
         LiquidAlertDialog(
             title = "¿Eliminar deuda?",
             onDismiss = { showDeleteDebtDialog = false },
+            hazeState = hazeState,
             confirmLabel = "Eliminar",
             confirmTint = MaterialTheme.colorScheme.error,
             onConfirm = {
@@ -801,6 +671,7 @@ fun DebtDetailScreen(
         LiquidAlertDialog(
             title = "¿Eliminar abono?",
             onDismiss = { paymentToDelete = null },
+            hazeState = hazeState,
             confirmLabel = "Eliminar",
             confirmTint = MaterialTheme.colorScheme.error,
             onConfirm = {
@@ -1065,7 +936,7 @@ private fun PaymentHistoryRow(
             }
 
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                imageVector = SfIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier

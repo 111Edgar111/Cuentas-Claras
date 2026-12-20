@@ -34,8 +34,8 @@ android {
     applicationId = "com.aistudio.cuentasclaras.mxqrvz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.2.4"
+    versionCode = 8
+    versionName = "1.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -140,8 +140,9 @@ dependencies {
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)
   // implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
+  // Replaced 100% by Apple SF Symbols (BitChord)
+  // implementation(libs.androidx.compose.material.icons.core)
+  // implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
@@ -155,7 +156,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
-  // implementation(libs.coil.compose)
+  implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
@@ -177,8 +178,15 @@ dependencies {
   implementation(libs.supabase.realtime)
   implementation(libs.ktor.client.okhttp)
   implementation(libs.kotlinx.serialization.json)
-  implementation(libs.kyant.backdrop)
-  implementation("io.github.kyant0:shapes:1.2.1")
+  // Backdrop liquid glass vendored verbatim from BitChord (Apache-2.0) in ui.components.backdrop
+  implementation("dev.chrisbanes.haze:haze:1.3.1")
+  implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
+  // Markdown rendering (verbatim BitChord UpdateAvailableDialog)
+  implementation("com.halilibo.compose-richtext:richtext-ui-material3:0.20.0")
+  implementation("com.halilibo.compose-richtext:richtext-commonmark:0.20.0")
+  implementation("com.github.cosmictaserdev-creator.Jetpack_SF_Symbols:sfsymbols-android:1.1.1") {
+    isTransitive = false
+  }
   // implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

@@ -1,19 +1,26 @@
 package com.example.ui.screens
+import com.example.ui.icons.SfIcons
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -22,24 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SyncProblem
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -89,26 +78,41 @@ import com.example.data.remote.AuthResult
 import com.example.data.sync.CloudSyncStatus
 import com.example.data.sync.CloudSyncSummary
 import com.example.data.sync.SyncReport
-import com.example.data.update.AppUpdateInfo
-import com.example.data.update.GitHubUpdateChecker
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.update.AppUpdateChecker
+import com.example.ui.components.BitChordAccountCard
+import com.example.ui.components.BitChordFloatingTopChrome
+import com.example.ui.components.BitChordFullWidthDivider
+import com.example.ui.components.BitChordPageTitle
+import com.example.ui.components.BitChordRowDivider
+import com.example.ui.components.BitChordSettingsGroup
+import com.example.ui.components.BitChordSettingsRow
+import com.example.ui.components.BitChordTopCircleButton
+import com.example.ui.components.IosSwitch
+import com.example.ui.components.PillSegmentedControl
+import com.example.ui.components.TopBarContentGap
+import com.example.ui.components.topBarTotalHeight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.example.ui.components.backdrop.backdrops.layerBackdrop
+import com.example.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.components.LiquidGlassBackdrop
 import com.example.ui.components.LiquidAlertDialog
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
-import com.example.ui.components.UpdateAvailableDialog
-import com.example.ui.components.liquid.LiquidButton
 import com.example.ui.theme.debtColors
 import com.example.util.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     themeMode: AppThemeMode,
     userDisplayName: String?,
     userEmail: String?,
+    userAvatarUrl: String? = null,
     totalDebts: Int,
     totalPayments: Int,
     cloudSync: CloudSyncSummary,
@@ -124,6 +128,7 @@ fun SettingsScreen(
     onRestoreBackup: (ParsedBackup, Boolean, () -> Unit) -> Unit,
     onLoadSamples: (() -> Unit) -> Unit,
     onClearAllData: (() -> Unit) -> Unit,
+    onOpenUpdateDialog: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,7 +139,8 @@ fun SettingsScreen(
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    var foundUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    val availableUpdate by AppUpdateChecker.available.collectAsStateWithLifecycle()
+    val downloadState by AppUpdateChecker.download.collectAsStateWithLifecycle()
 
     // SAF JSON Export Launcher (Zero storage permissions required)
     val exportLauncher = rememberLauncherForActivityResult(
@@ -183,278 +189,182 @@ fun SettingsScreen(
         }
     }
 
-    val backdrop = LocalLiquidBackdrop.current
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
-                navigationIcon = {
-                    if (backdrop != null) {
-                        LiquidButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .padding(start = 12.dp, end = 8.dp)
-                                .testTag("settings_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("settings_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                            )
-                        }
-                    }
-                },
-                title = {
-                    Text(
-                        text = "Ajustes",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
+    val hazeState = remember { HazeState() }
+    val screenBackdrop = rememberLayerBackdrop()
+    val topInset = topBarTotalHeight() + TopBarContentGap
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(screenBackdrop)
+                .hazeSource(hazeState),
         ) {
+            val minScrollHeight = maxHeight + 1.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
+                    .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                    .heightIn(min = minScrollHeight)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset,
+                        bottom = navBottom + 24.dp,
+                    ),
             ) {
-                // Section 0: Google Account (clean, no database/sync jargon)
+                BitChordPageTitle(text = "Ajustes")
+
+                // Section 0: Verbatim BitChord Account card (52dp Google circular avatar + sign out row)
                 if (!userEmail.isNullOrBlank()) {
-                    SettingsSectionHeader(title = "Cuenta")
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
-                        elevation = 6.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = (userDisplayName?.firstOrNull() ?: userEmail.first()).uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                if (!userDisplayName.isNullOrBlank()) {
-                                    Text(
-                                        text = userDisplayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                Text(
-                                    text = userEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            TextButton(
-                                onClick = { onSignOutSupabase {} },
-                                modifier = Modifier.testTag("sign_out_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Salir")
-                            }
-                        }
+                    BitChordSettingsGroup(topSpacing = 0.dp) {
+                        BitChordAccountCard(
+                            displayName = userDisplayName,
+                            email = userEmail,
+                            avatarUrl = userAvatarUrl,
+                        )
+                        BitChordFullWidthDivider()
+                        BitChordSettingsRow(
+                            icon = SfIcons.Logout,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            title = "Cerrar sesión",
+                            titleColor = MaterialTheme.colorScheme.error,
+                            onClick = { onSignOutSupabase {} },
+                            modifier = Modifier.testTag("sign_out_button"),
+                        )
                     }
                 }
 
                 // Section 1: Appearance
-                SettingsSectionHeader(title = "Apariencia")
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                BitChordSettingsGroup(header = "Apariencia") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = "Tema de la aplicación",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            AppThemeMode.entries.forEachIndexed { index, mode ->
-                                SegmentedButton(
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = AppThemeMode.entries.size,
-                                    ),
-                                    selected = themeMode == mode,
-                                    onClick = { onSelectThemeMode(mode) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = when (mode) {
-                                                AppThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid
-                                                AppThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                                AppThemeMode.DARK -> Icons.Rounded.DarkMode
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("theme_mode_${mode.name.lowercase()}"),
-                                    label = { Text(mode.displayName) },
-                                )
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = SfIcons.Theme,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Text(
+                                text = "Tema",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
                         }
+                        PillSegmentedControl(
+                            options = AppThemeMode.entries.map { it.displayName },
+                            selectedIndex = AppThemeMode.entries.indexOf(themeMode).coerceAtLeast(0),
+                            onSelect = { idx ->
+                                AppThemeMode.entries.getOrNull(idx)?.let(onSelectThemeMode)
+                            },
+                            testTagForIndex = { idx ->
+                                "theme_mode_${AppThemeMode.entries[idx].name.lowercase()}"
+                            },
+                        )
                     }
                 }
 
                 // Section 2: JSON Backup & Restore
-                SettingsSectionHeader(title = "Respaldo manual (JSON)")
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                BitChordSettingsGroup(
+                    header = "Respaldo manual",
+                    footer = "Guarda o restaura una copia JSON completa de tus cuentas y abonos en tu dispositivo.",
                 ) {
-                    Column {
-                        SettingsActionRow(
-                            icon = Icons.Rounded.FileUpload,
-                            iconBg = semantic.institutionContainer,
-                            iconTint = semantic.institution,
-                            title = "Exportar respaldo JSON",
-                            subtitle = "Guarda una copia completa de tus cuentas y abonos en tu dispositivo.",
-                            testTagName = "export_json_button",
-                            onClick = {
-                                val fileName = "respaldo_cuentas_claras_${Formatters.formatBackupFilenameDate()}.json"
-                                exportLauncher.launch(fileName)
-                            },
-                        )
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        SettingsActionRow(
-                            icon = Icons.Rounded.FileDownload,
-                            iconBg = semantic.personContainer,
-                            iconTint = semantic.person,
-                            title = "Importar respaldo JSON",
-                            subtitle = "Restaura o combina un archivo de respaldo desde este u otro equipo.",
-                            testTagName = "import_json_button",
-                            onClick = {
-                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                        )
-                    }
+                    BitChordSettingsRow(
+                        icon = SfIcons.Export,
+                        title = "Exportar respaldo JSON",
+                        modifier = Modifier.testTag("export_json_button"),
+                        onClick = {
+                            val fileName = "respaldo_cuentas_claras_${Formatters.formatBackupFilenameDate()}.json"
+                            exportLauncher.launch(fileName)
+                        },
+                    )
+                    BitChordRowDivider()
+                    BitChordSettingsRow(
+                        icon = SfIcons.Import,
+                        title = "Importar respaldo JSON",
+                        modifier = Modifier.testTag("import_json_button"),
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                    )
                 }
 
-                // Section 3: In-App Update Checker (GitHub distribution flavor only)
+                // Section 3: In-App Update Checker (verbatim BitChord AppUpdateChecker)
                 if (BuildConfig.ENABLE_GITHUB_UPDATER) {
-                    SettingsSectionHeader(title = "Actualizaciones")
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
-                        elevation = 6.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !isCheckingUpdate) {
-                                    isCheckingUpdate = true
-                                    scope.launch {
-                                        val update = GitHubUpdateChecker.checkForUpdate()
-                                        isCheckingUpdate = false
-                                        if (update != null) {
-                                            foundUpdate = update
-                                        } else {
-                                            snackbarHostState.showSnackbar(
-                                                "Ya tienes la última versión (v${BuildConfig.VERSION_NAME})."
-                                            )
-                                        }
+                    val downloading = downloadState as? AppUpdateChecker.DownloadState.Downloading
+                    val updateValue = when {
+                        downloading != null -> "${(downloading.fraction * 100).toInt()}%"
+                        downloadState is AppUpdateChecker.DownloadState.Ready -> "Lista para instalar"
+                        availableUpdate != null -> "v${availableUpdate!!.version} disponible"
+                        else -> "v${BuildConfig.VERSION_NAME}"
+                    }
+                    BitChordSettingsGroup(header = "Actualizaciones") {
+                        BitChordSettingsRow(
+                            icon = if (isCheckingUpdate || downloading != null) null else SfIcons.Upgrade,
+                            iconTint = if (availableUpdate != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            iconContent = when {
+                                isCheckingUpdate -> {
+                                    {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                 }
-                                .padding(16.dp)
-                                .testTag("check_updates_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (isCheckingUpdate) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SystemUpdate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                downloading != null -> {
+                                    {
+                                        CircularProgressIndicator(
+                                            progress = { downloading.fraction },
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isCheckingUpdate) "Buscando actualizaciones..." else "Buscar actualizaciones",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Versión instalada: v${BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                                else -> null
+                            },
+                            title = when {
+                                isCheckingUpdate -> "Buscando actualizaciones..."
+                                downloading != null -> "Descargando actualización"
+                                availableUpdate != null -> "Actualización disponible"
+                                else -> "Buscar actualizaciones"
+                            },
+                            value = updateValue,
+                            enabled = !isCheckingUpdate,
+                            modifier = Modifier.testTag("check_updates_button"),
+                            onClick = {
+                                if (availableUpdate != null) {
+                                    onOpenUpdateDialog()
+                                    return@BitChordSettingsRow
+                                }
+                                isCheckingUpdate = true
+                                scope.launch {
+                                    val update = AppUpdateChecker.check()
+                                    isCheckingUpdate = false
+                                    if (update != null) {
+                                        onOpenUpdateDialog()
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            "Ya tienes la última versión (v${BuildConfig.VERSION_NAME})."
+                                        )
+                                    }
+                                }
+                            },
+                        )
                     }
                 }
 
@@ -462,7 +372,7 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 28.dp),
+                        .padding(top = 18.dp, bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -480,12 +390,26 @@ fun SettingsScreen(
                 }
             }
         }
-    }
 
-    foundUpdate?.let { update ->
-        UpdateAvailableDialog(
-            update = update,
-            onDismiss = { foundUpdate = null },
+        BitChordFloatingTopChrome(
+            hazeState = hazeState,
+            backdrop = screenBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            navigationIcon = {
+                BitChordTopCircleButton(
+                    icon = SfIcons.ArrowBack,
+                    contentDescription = "Regresar",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("settings_back_button"),
+                )
+            },
+        )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = navBottom + 12.dp),
         )
     }
 
@@ -527,6 +451,7 @@ fun SettingsScreen(
         LiquidAlertDialog(
             title = "Importar respaldo JSON",
             onDismiss = { pendingImport = null },
+            hazeState = hazeState,
             secondaryActionLabel = "Combinar",
             secondaryActionTint = MaterialTheme.colorScheme.primary,
             onSecondaryAction = {
@@ -571,6 +496,7 @@ fun SettingsScreen(
         LiquidAlertDialog(
             title = "¿Borrar todos los datos?",
             onDismiss = { showClearAllDialog = false },
+            hazeState = hazeState,
             confirmLabel = "Borrar todo",
             confirmTint = MaterialTheme.colorScheme.error,
             onConfirm = {
@@ -619,27 +545,27 @@ private fun SupabaseSyncCard(
             ) {
                 val (icon, iconBg, iconTint) = when (cloudSync.status) {
                     CloudSyncStatus.Idle -> Triple(
-                        Icons.Rounded.CloudDone,
+                        SfIcons.CloudDone,
                         semantic.settledContainer,
                         semantic.settled,
                     )
                     CloudSyncStatus.Syncing -> Triple(
-                        Icons.Rounded.CloudSync,
+                        SfIcons.Cloud,
                         semantic.institutionContainer,
                         semantic.institution,
                     )
                     is CloudSyncStatus.Error -> Triple(
-                        Icons.Rounded.SyncProblem,
+                        SfIcons.Warning,
                         semantic.overdueContainer,
                         semantic.overdue,
                     )
                     CloudSyncStatus.Offline -> Triple(
-                        Icons.Rounded.CloudOff,
+                        SfIcons.CloudOff,
                         semantic.upcomingContainer,
                         semantic.upcoming,
                     )
                     CloudSyncStatus.NotConfigured, CloudSyncStatus.SignedOut -> Triple(
-                        Icons.Rounded.CloudSync,
+                        SfIcons.Cloud,
                         semantic.institutionContainer,
                         semantic.institution,
                     )
@@ -746,7 +672,7 @@ private fun SupabaseSyncCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    IosSwitch(
                         checked = cloudSync.autoSyncEnabled,
                         onCheckedChange = onToggleAutoSync,
                         modifier = Modifier.testTag("auto_sync_switch"),
@@ -764,7 +690,7 @@ private fun SupabaseSyncCard(
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Sync,
+                        imageVector = SfIcons.Sync,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -835,7 +761,7 @@ private fun SupabaseAuthDialog(
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
-                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                imageVector = if (showPassword) SfIcons.VisibilityOff else SfIcons.Visibility,
                                 contentDescription = "Mostrar u ocultar contraseña",
                             )
                         }

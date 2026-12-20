@@ -1,19 +1,27 @@
 package com.example.ui.screens
+import com.example.ui.icons.SfIcons
 
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -23,12 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Contacts
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -63,16 +66,25 @@ import com.example.data.local.InstitutionDebtType
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.GlassPillChip
 import com.example.ui.components.GlassTextField
+import com.example.ui.components.BitChordFloatingTopChrome
+import com.example.ui.components.BitChordPageTitle
+import com.example.ui.components.BitChordTopCircleButton
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
+import com.example.ui.components.TopBarContentGap
+import com.example.ui.components.topBarTotalHeight
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import com.example.ui.components.backdrop.backdrops.layerBackdrop
+import com.example.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.example.ui.components.MxDatePickerDialog
-import com.example.ui.components.liquid.LiquidButton
+import com.example.ui.components.BitChordPillButton
 import com.example.ui.theme.debtColors
 import java.util.Locale
 
 private val FORM_DECIMAL_REGEX = Regex("^\\d*\\.?\\d{0,2}$")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DebtFormScreen(
     existingDebt: DebtEntity?,
@@ -149,72 +161,47 @@ fun DebtFormScreen(
     }
 
     val backdrop = LocalLiquidBackdrop.current
-    Scaffold(
-        contentWindowInsets = WindowInsets.systemBars,
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                ),
-                navigationIcon = {
-                    if (backdrop != null) {
-                        LiquidButton(
-                            onClick = onBack,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .padding(start = 12.dp, end = 8.dp)
-                                .testTag("form_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("form_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Regresar",
-                            )
-                        }
-                    }
-                },
-                title = {
-                    Text(
-                        text = when {
-                            isEditing && isReceivable -> "Editar cuenta por cobrar"
-                            isEditing -> "Editar deuda"
-                            isReceivable -> "Nuevo cobro"
-                            else -> "Nueva deuda"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        Box(
+    val hazeState = remember { HazeState() }
+    val screenBackdrop = rememberLayerBackdrop()
+    val topInset = topBarTotalHeight() + TopBarContentGap
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding(),
-            contentAlignment = Alignment.TopCenter,
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(screenBackdrop)
+                .hazeSource(hazeState),
         ) {
+            val minScrollHeight = maxHeight + 1.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
+                    .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .heightIn(min = minScrollHeight)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topInset,
+                        bottom = navBottom + 24.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+            BitChordPageTitle(
+                text = when {
+                    isEditing && isReceivable -> "Editar cobro"
+                    isEditing -> "Editar deuda"
+                    isReceivable -> "Nuevo cobro"
+                    else -> "Nueva deuda"
+                },
+            )
                 // Card 1: Datos principales
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(24.dp),
@@ -271,7 +258,7 @@ fun DebtFormScreen(
                             GlassPillChip(
                                 label = "Contactos",
                                 selected = false,
-                                icon = Icons.Rounded.Contacts,
+                                icon = SfIcons.Contacts,
                                 onClick = { contactPickerLauncher.launch(null) },
                                 selectedColor = semantic.person,
                             )
@@ -279,7 +266,7 @@ fun DebtFormScreen(
                                 GlassPillChip(
                                     label = name,
                                     selected = false,
-                                    icon = Icons.Rounded.Person,
+                                    icon = SfIcons.Person,
                                     onClick = {
                                         creditorName = name
                                         creditorError = null
@@ -414,42 +401,41 @@ fun DebtFormScreen(
                     else -> "Guardar deuda"
                 }
 
-                if (backdrop != null) {
-                    LiquidButton(
-                        onClick = saveAction,
-                        backdrop = backdrop,
-                        tint = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("save_debt_button"),
-                    ) {
-                        Text(
-                            text = saveLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = saveAction,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("save_debt_button"),
-                        shape = RoundedCornerShape(16.dp),
-                    ) {
-                        Text(
-                            text = saveLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
+                val saveTint = if (isReceivable) semantic.settled else MaterialTheme.colorScheme.primary
+                val saveFg = if (saveTint.luminance() > 0.55f) Color.Black else Color.White
+                BitChordPillButton(
+                    onClick = saveAction,
+                    tint = saveTint,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("save_debt_button"),
+                ) {
+                    Text(
+                        text = saveLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = saveFg,
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+
+        BitChordFloatingTopChrome(
+            hazeState = hazeState,
+            backdrop = screenBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
+            navigationIcon = {
+                BitChordTopCircleButton(
+                    icon = SfIcons.ArrowBack,
+                    contentDescription = "Regresar",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("form_back_button"),
+                )
+            },
+        )
     }
 
     if (showStartDatePicker) {
